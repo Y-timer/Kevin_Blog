@@ -50,7 +50,8 @@ export default function RegisterPage() {
     try {
       const result = await registerApi(data);
       loginState(result.user, result.accessToken, result.refreshToken);
-      navigate('/');
+      // 注册后已发送邮箱验证码，引导用户去完成验证
+      navigate('/verify-email');
     } catch (err) {
       const msg = getApiErrorMessage(err, '注册失败，请稍后重试');
       setServerError(msg);

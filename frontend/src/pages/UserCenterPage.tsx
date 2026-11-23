@@ -151,7 +151,22 @@ export default function UserCenterPage() {
             </div>
             <div className="flex-1 text-center sm:text-left">
               <h1 className="mb-1 text-2xl font-bold text-[#e0e0e8]">{user?.username || '...'}</h1>
-              <p className="mb-3 text-sm text-[#606078]">{user?.email}</p>
+              <p className="mb-3 flex flex-wrap items-center justify-center gap-2 text-sm text-[#606078] sm:justify-start">
+                {user?.email}
+                {user &&
+                  (user.emailVerified ? (
+                    <span className="rounded-md border border-[rgba(0,229,255,0.15)] bg-[rgba(0,229,255,0.08)] px-1.5 py-0.5 text-[0.68rem] text-[#00e5ff]">
+                      已验证
+                    </span>
+                  ) : (
+                    <Link
+                      to="/verify-email"
+                      className="rounded-md border border-[rgba(255,45,149,0.25)] bg-[rgba(255,45,149,0.08)] px-1.5 py-0.5 text-[0.68rem] text-[#ff2d95] transition-colors hover:bg-[rgba(255,45,149,0.16)]"
+                    >
+                      未验证，去验证
+                    </Link>
+                  ))}
+              </p>
               <p className="max-w-lg text-sm leading-relaxed text-[#9090a8]">{user?.bio || '暂无个人简介'}</p>
               <span
                 className="mt-3 inline-block rounded-lg border border-[rgba(0,229,255,0.15)] bg-[rgba(0,229,255,0.08)] px-3 py-1 font-mono text-xs text-[#00e5ff]"

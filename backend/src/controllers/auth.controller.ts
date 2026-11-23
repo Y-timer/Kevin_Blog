@@ -1,5 +1,19 @@
 import { Request, Response } from 'express';
 import { authService } from '../services/auth.service';
+import { EmailCodeError } from '../services/emailCode.service';
+import { MailError } from '../services/mail.service';
+import { config } from '../config';
+
+/** 统一错误响应：验证码类错误带自己的 status，邮件失败按 503，其余用兜底状态码 */
+function respondError(res: Response, err: unknown, fallbackStatus = 400) {
+  if (err instanceof EmailCodeError) {
+    if (err.retryAfter) res.setHeader('Retry-After', String(err.retryAfter));
+    res.status(err.status).json({ message: err.message, retryAfter: err.retryAfter });
+    return;
+  }
+  const message = err instanceof Error ? err.message : '操作失败，请稍后重试';
+  res.status(err instanceof MailError ? 503 : fallbackStatus).json({ message });
+}
 
 export class AuthController {
   async register(req: Request, res: Response) {
@@ -17,8 +31,19 @@ export class AuthController {
       const { email, password } = req.body;
       const result = await authService.login(email, password);
       res.json({ data: result });
-    } catch (err: any) {
-      res.status(401).json({ message: err.message });
+    } catch (err) {
+      respondError(res, err, 401);
+    }
+  }
+
+  /** 登录第二阶段：提交邮箱验证码换取 Token */
+  async loginVerify(req: Request, res: Response) {
+    try {
+      const { email, code } = req.body;
+      const result = await authService.loginWithCode(email, code);
+      res.json({ data: result });
+    } catch (err) {
+      respondError(res, err, 401);
     }
   }
 
@@ -96,8 +121,57 @@ export class AuthController {
     }
   }
 
-  passwordResetUnavailable(_req: Request, res: Response) {
-    res.status(503).json({ message: '暂未开通自助密码重置，请联系管理员' });
+  /**
+   * 重发验证码：注册邮箱验证 / 登录二次校验
+   * 无论邮箱是否存在都返回同样的成功响应，防止被用来枚举注册用户
+   */
+  async requestEmailCode(req: Request, res: Response) {
+    try {
+      const { email, purpose } = req.body;
+      await authService.requestEmailCode(email, purpose);
+      res.json({
+        message: '如果该邮箱可用，验证码已发送',
+        data: { cooldownSeconds: config.mail.resendCooldownSeconds },
+      });
+    } catch (err) {
+      respondError(res, err, 429);
+    }
+  }
+
+  /** 提交邮箱验证码，完成邮箱验证 */
+  async verifyEmail(req: Request, res: Response) {
+    try {
+      const { email, code } = req.body;
+      const result = await authService.verifyEmail(email, code);
+      res.json({ data: result });
+    } catch (err) {
+      respondError(res, err, 400);
+    }
+  }
+
+  /** 忘记密码：发送重置验证码（无论邮箱是否存在都返回成功） */
+  async forgotPassword(req: Request, res: Response) {
+    try {
+      const { email } = req.body;
+      await authService.requestPasswordReset(email);
+      res.json({
+        message: '如果该邮箱已注册，重置验证码已发送',
+        data: { cooldownSeconds: config.mail.resendCooldownSeconds },
+      });
+    } catch (err) {
+      respondError(res, err, 429);
+    }
+  }
+
+  /** 用验证码重置密码 */
+  async resetPassword(req: Request, res: Response) {
+    try {
+      const { email, code, newPassword } = req.body;
+      await authService.resetPassword(email, code, newPassword);
+      res.json({ message: '密码重置成功，请使用新密码登录' });
+    } catch (err) {
+      respondError(res, err, 400);
+    }
   }
 }
 

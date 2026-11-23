@@ -15,7 +15,18 @@ interface AuthRequest extends InternalAxiosRequestConfig {
   retried?: boolean;
 }
 
-const authEndpoints = new Set(['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout']);
+// 这些端点自身就是认证流程的一环：不附带旧 Token，也不触发 401 自动刷新
+const authEndpoints = new Set([
+  '/auth/login',
+  '/auth/login/verify',
+  '/auth/register',
+  '/auth/refresh',
+  '/auth/logout',
+  '/auth/email-code',
+  '/auth/verify-email',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+]);
 let pendingRefresh: { token: string; promise: Promise<void> } | undefined;
 let lastRotation: { previous: string; current: string } | undefined;
 

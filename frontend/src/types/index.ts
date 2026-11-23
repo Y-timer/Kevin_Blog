@@ -17,6 +17,7 @@ export interface User {
   avatar?: string;
   bio?: string;
   role: 'USER' | 'ADMIN';
+  emailVerified?: boolean;
   createdAt: string;
 }
 
@@ -67,6 +68,23 @@ export interface AuthResponse {
   accessToken: string;
   refreshToken: string;
 }
+
+/** 登录第一阶段：开启邮箱二次校验时只返回这些字段，不带 Token */
+export interface EmailCodeChallenge {
+  requiresEmailCode: true;
+  email: string;
+  expiresInMinutes: number;
+  resendCooldownSeconds: number;
+}
+
+export type LoginResponse = AuthResponse | EmailCodeChallenge;
+
+export function isEmailCodeChallenge(res: LoginResponse): res is EmailCodeChallenge {
+  return (res as EmailCodeChallenge).requiresEmailCode === true;
+}
+
+/** 邮箱验证码用途，与后端保持一致 */
+export type EmailCodePurpose = 'EMAIL_VERIFY' | 'LOGIN_2FA';
 
 export interface ApiResponse<T> {
   data: T;
