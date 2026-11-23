@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { Resend } from 'resend';
 import { config } from '../config';
 import logger from '../config/logger';
@@ -103,6 +105,16 @@ export class MailError extends Error {
   }
 }
 
+/** 开发环境把验证码落到文件，方便在没有 Resend Key 时原地查看 */
+function appendDevMailLog(to: string, code: string, purpose: MailPurpose, ttlMinutes: number): void {
+  try {
+    const line = `${new Date().toISOString()}\t${purpose}\t${to}\t${code}\t(有效 ${ttlMinutes} 分钟)\n`;
+    fs.appendFileSync(path.resolve(process.cwd(), '.dev-emails.log'), line, 'utf8');
+  } catch {
+    // 写文件失败不影响主流程，日志里仍然有验证码
+  }
+}
+
 /**
  * 发送验证码邮件。
  * - 未配置 RESEND_API_KEY 时降级为日志输出（开发环境照样能拿到验证码）
@@ -116,6 +128,7 @@ export async function sendVerificationCode(params: SendCodeParams): Promise<{ de
     logger.warn(
       `[mail:dev] 未配置 RESEND_API_KEY，验证码未真实发送。purpose=${purpose} to=${to} code=${code}`,
     );
+    if (config.nodeEnv !== 'production') appendDevMailLog(to, code, purpose, ttlMinutes);
     return { delivered: false };
   }
 
