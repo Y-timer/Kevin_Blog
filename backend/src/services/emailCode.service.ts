@@ -5,6 +5,9 @@ import { sendVerificationCode, MailPurpose } from './mail.service';
 
 export type CodePurpose = MailPurpose;
 
+/** 校验时同时接受的最近验证码条数：重发后旧邮件里的码短时间内仍然有效 */
+const MAX_CANDIDATES = 3;
+
 /** 带 HTTP 语义的业务异常，控制器可直接读取 status / retryAfter */
 export class EmailCodeError extends Error {
   constructor(
@@ -54,7 +57,7 @@ function cleanupExpired(): void {
 
 /**
  * 签发验证码并写入数据库（不发送邮件）
- * 同一邮箱 + 用途只会存在一条未消费记录，签发前先作废旧码
+ * 保留历史未消费记录，校验时一并比对，避免重发让旧邮件里的码立刻失效
  */
 export async function issueCode(email: string, purpose: CodePurpose) {
   const target = normalizeEmail(email);
@@ -78,12 +81,11 @@ export async function issueCode(email: string, purpose: CodePurpose) {
   const ttlMinutes = config.mail.codeTtlMinutes;
   const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
 
-  await prisma.$transaction([
-    prisma.emailCode.deleteMany({ where: { email: target, purpose, consumedAt: null } }),
-    prisma.emailCode.create({
-      data: { email: target, purpose, codeHash: hashCode(target, purpose, code), expiresAt },
-    }),
-  ]);
+  // 不删除旧码：重发后用户可能仍看着上一封邮件，
+  // 直接作废旧码会让人反复遇到「输对了却提示错误」。
+  await prisma.emailCode.create({
+    data: { email: target, purpose, codeHash: hashCode(target, purpose, code), expiresAt },
+  });
 
   cleanupExpired();
   return { code, ttlMinutes, expiresAt };
@@ -91,40 +93,46 @@ export async function issueCode(email: string, purpose: CodePurpose) {
 
 /**
  * 校验并消费验证码。
- * 校验通过后立即标记 consumedAt，同一码无法二次使用；
- * 校验失败则累加 attempts，超过上限后该码作废。
+ * 同时接受最近 3 条未失效的验证码，避免重发后旧邮件里的码立刻作废；
+ * 命中后立即标记 consumedAt，同一个码无法二次使用；
+ * 全部不命中时给最新一条累加 attempts，超过上限即作废。
  */
 export async function consumeCode(email: string, purpose: CodePurpose, code: string): Promise<void> {
   const target = normalizeEmail(email);
-  const record = await prisma.emailCode.findFirst({
-    where: { email: target, purpose, consumedAt: null },
+  const candidates = await prisma.emailCode.findMany({
+    where: { email: target, purpose, consumedAt: null, expiresAt: { gt: new Date() } },
     orderBy: { createdAt: 'desc' },
+    take: MAX_CANDIDATES,
   });
 
-  if (!record) throw new EmailCodeError('验证码已失效，请重新获取', 400);
-  if (record.expiresAt.getTime() < Date.now()) {
-    throw new EmailCodeError('验证码已过期，请重新获取', 400);
+  if (candidates.length === 0) throw new EmailCodeError('验证码已过期或已失效，请重新获取', 400);
+
+  const submittedHash = hashCode(target, purpose, code.trim());
+  const matched = candidates.find((item) => safeEqual(submittedHash, item.codeHash));
+
+  if (matched) {
+    // 防并发重复消费：带上 consumedAt: null 条件，只有一次能更新成功
+    const { count } = await prisma.emailCode.updateMany({
+      where: { id: matched.id, consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+    if (count !== 1) throw new EmailCodeError('验证码已失效，请重新获取', 400);
+    return;
   }
-  if (record.attempts >= config.mail.maxAttempts) {
+
+  const newest = candidates[0];
+  if (newest.attempts >= config.mail.maxAttempts) {
     throw new EmailCodeError('验证码错误次数过多，请重新获取', 400);
   }
 
-  const expected = hashCode(target, purpose, code.trim());
-  if (!safeEqual(expected, record.codeHash)) {
-    const attempts = record.attempts + 1;
-    await prisma.emailCode.update({ where: { id: record.id }, data: { attempts } });
-    if (attempts >= config.mail.maxAttempts) {
-      throw new EmailCodeError('验证码错误次数过多，请重新获取', 400);
-    }
-    throw new EmailCodeError(`验证码不正确，还可尝试 ${config.mail.maxAttempts - attempts} 次`, 400);
-  }
-
-  // 防并发重复消费：带上 consumedAt: null 条件，只有一次能更新成功
-  const { count } = await prisma.emailCode.updateMany({
-    where: { id: record.id, consumedAt: null },
-    data: { consumedAt: new Date() },
+  await prisma.emailCode.update({
+    where: { id: newest.id },
+    data: { attempts: { increment: 1 } },
   });
-  if (count !== 1) throw new EmailCodeError('验证码已失效，请重新获取', 400);
+
+  const remaining = config.mail.maxAttempts - newest.attempts - 1;
+  if (remaining <= 0) throw new EmailCodeError('验证码错误次数过多，请重新获取', 400);
+  throw new EmailCodeError(`验证码不正确，还可尝试 ${remaining} 次`, 400);
 }
 
 /** 签发 + 发送，供各业务流程直接调用 */

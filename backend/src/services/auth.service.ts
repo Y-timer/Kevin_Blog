@@ -262,6 +262,11 @@ export class AuthService {
       });
       if (!pending || pending.expiresAt.getTime() < Date.now()) return { sent: false };
 
+      // 重发同时顺延暂存有效期，避免「码是新的但注册信息已过期」
+      await prisma.pendingRegistration.update({
+        where: { email },
+        data: { expiresAt: new Date(Date.now() + config.mail.codeTtlMinutes * 60 * 1000) },
+      });
       await issueAndSendCode(email, 'REGISTER');
       return { sent: true };
     }

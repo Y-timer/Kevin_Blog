@@ -128,11 +128,13 @@ export async function sendVerificationCode(params: SendCodeParams): Promise<{ de
   const { to, code, purpose, ttlMinutes } = params;
   const resend = getClient();
 
+  // 开发环境无论是否配置 Key 都留一份到本地文件，便于对照排查「验证码不对」的问题
+  if (config.nodeEnv === 'development') appendDevMailLog(to, code, purpose, ttlMinutes);
+
   if (!resend) {
     logger.warn(
       `[mail:dev] 未配置 RESEND_API_KEY，验证码未真实发送。purpose=${purpose} to=${to} code=${code}`,
     );
-    if (config.nodeEnv !== 'production') appendDevMailLog(to, code, purpose, ttlMinutes);
     return { delivered: false };
   }
 
