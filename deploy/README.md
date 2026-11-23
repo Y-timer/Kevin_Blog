@@ -133,14 +133,15 @@ sudo journalctl -u kevin-blog -n 100 --no-pager
 
 ## 5. 邮箱验证码（Resend）
 
-注册邮箱验证、登录二次校验和自助密码重置依赖邮件发送，需要先完成两件事，否则登录与注册会因缺表报错（未配置 API Key 时不会发信，验证码会打印在后端日志里，开发环境可直接取用）。
+注册、登录二次校验和自助密码重置依赖邮件发送。注册采用「先验证邮箱再建号」：提交表单只写入 `pending_registrations` 暂存表，验证码通过后才创建 `users` 记录，10 分钟内未验证则作废。上线前必须完成两件事，否则注册和登录都会因缺表报错（未配置 API Key 时不会真发信，验证码会打印在后端日志里，开发环境还会写入 `backend/.dev-emails.log`）。
 
 **第一步：变更表结构。** 生产库不会自动同步 Prisma schema，需手工执行增量 SQL。
 
 ```bash
 cd /www/wwwroot/Kevin_Blog
 mysql -u root -p KevinSpace < backend/prisma/sql/2026-11-23-email-codes.sql
-mysql -u root -p KevinSpace -e "SHOW COLUMNS FROM users LIKE 'email_verified'; DESC email_codes;"
+mysql -u root -p KevinSpace < backend/prisma/sql/2026-11-23-pending-registrations.sql
+mysql -u root -p KevinSpace -e "SHOW COLUMNS FROM users LIKE 'email_verified'; DESC email_codes; DESC pending_registrations;"
 ```
 
 **第二步：配置 `backend/.env`。** 完整变量说明见 `backend/.env.example`。

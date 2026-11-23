@@ -4,8 +4,8 @@ import { Resend } from 'resend';
 import { config } from '../config';
 import logger from '../config/logger';
 
-/** 三套流程共用的验证码用途 */
-export type MailPurpose = 'PASSWORD_RESET' | 'EMAIL_VERIFY' | 'LOGIN_2FA';
+/** 各流程共用的验证码用途 */
+export type MailPurpose = 'REGISTER' | 'PASSWORD_RESET' | 'EMAIL_VERIFY' | 'LOGIN_2FA';
 
 interface SendCodeParams {
   to: string;
@@ -15,24 +15,28 @@ interface SendCodeParams {
 }
 
 const SUBJECTS: Record<MailPurpose, string> = {
+  REGISTER: '完成你的 KevinSpace 注册',
   PASSWORD_RESET: '重置你的 KevinSpace 密码',
   EMAIL_VERIFY: '验证你的 KevinSpace 邮箱',
   LOGIN_2FA: '你的 KevinSpace 登录验证码',
 };
 
 const HEADLINES: Record<MailPurpose, string> = {
+  REGISTER: '完成注册',
   PASSWORD_RESET: '重置密码',
   EMAIL_VERIFY: '验证邮箱',
   LOGIN_2FA: '登录验证',
 };
 
 const DESCRIPTIONS: Record<MailPurpose, string> = {
+  REGISTER: '你正在注册 KevinSpace，请输入下面的验证码验证邮箱归属，验证通过后账户才会创建。',
   PASSWORD_RESET: '我们收到了重置你账户密码的请求，请输入下面的验证码完成重置。',
   EMAIL_VERIFY: '感谢注册 KevinSpace，请输入下面的验证码完成邮箱验证。',
   LOGIN_2FA: '你正在登录 KevinSpace，请输入下面的验证码完成身份校验。',
 };
 
 const FOOTNOTES: Record<MailPurpose, string> = {
+  REGISTER: '如果不是你本人操作，请忽略本邮件，我们不会创建任何账户。',
   PASSWORD_RESET: '如果不是你本人操作，请忽略本邮件，你的密码不会发生改变。',
   EMAIL_VERIFY: '如果不是你本人操作，请忽略本邮件。',
   LOGIN_2FA: '如果不是你本人操作，建议立即修改账户密码。',

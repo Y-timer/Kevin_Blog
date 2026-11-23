@@ -4,6 +4,7 @@ import type {
   RegisterInput,
   AuthResponse,
   LoginResponse,
+  EmailCodeChallenge,
   User,
   EmailCodePurpose,
 } from '../types';
@@ -12,7 +13,8 @@ import type {
  * 认证相关 API 调用封装
  *
  * 注意：
- * - register 时需要排除 confirmPassword 字段，后端不需要此字段
+ * - register 只提交注册信息并发送验证码，返回 requiresEmailCode，账号尚未创建
+ * - verifyRegistration 校验验证码后才真正建号并返回双 Token
  * - login 在开启邮箱二次校验时返回 { requiresEmailCode: true }，需要用 verifyLoginCode 换 Token
  * - refreshToken 的刷新走独立的 /auth/refresh 端点
  */
@@ -28,7 +30,8 @@ export async function verifyLoginCode(email: string, code: string): Promise<Auth
   return res.data.data;
 }
 
-export async function register(data: RegisterInput): Promise<AuthResponse> {
+/** 注册第一阶段：暂存注册信息并发送邮箱验证码（此时账号尚未创建） */
+export async function register(data: RegisterInput): Promise<EmailCodeChallenge> {
   // 解构排除 confirmPassword —— 该字段仅用于前端验证，后端不接收
   const rest = {
     username: data.username,
@@ -36,6 +39,12 @@ export async function register(data: RegisterInput): Promise<AuthResponse> {
     password: data.password,
   };
   const res = await api.post('/auth/register', rest);
+  return res.data.data;
+}
+
+/** 注册第二阶段：校验验证码，通过后建号并返回双 Token */
+export async function verifyRegistration(email: string, code: string): Promise<AuthResponse> {
+  const res = await api.post('/auth/register/verify', { email, code });
   return res.data.data;
 }
 

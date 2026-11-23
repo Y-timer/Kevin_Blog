@@ -3,7 +3,6 @@ import crypto from 'crypto';
 import type { User as PrismaUser } from '@prisma/client';
 import prisma from '../config/prisma';
 import { config } from '../config';
-import logger from '../config/logger';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken, TokenPayload } from '../utils/jwt';
 import { consumeCode, issueAndSendCode, EmailCodeError } from './emailCode.service';
 
@@ -30,10 +29,10 @@ function hashToken(token: string): string {
 
 export class AuthService {
   /**
-   * 用户注册：校验邮箱/用户名唯一 → bcrypt 12轮加密密码 → 签发双 Token → 发送邮箱验证码
-   * 验证码发送失败不阻断注册（用户可在邮箱验证页重新发送），只记录日志
+   * 注册第一步：暂存待注册信息 → 发送邮箱验证码
+   * 此时不创建用户，避免「注册了但没验证」的半成品账号占用用户名和邮箱
    */
-  async register(username: string, email: string, password: string) {
+  async startRegistration(username: string, email: string, password: string) {
     const existing = await prisma.user.findFirst({
       where: { OR: [{ email }, { username }] },
     });
@@ -41,21 +40,75 @@ export class AuthService {
       throw new Error(existing.email === email ? '邮箱已被注册' : '用户名已被使用');
     }
 
-    const hashedPassword = await bcrypt.hash(password, 12);
+    const passwordHash = await bcrypt.hash(password, 12);
+    const ttlMinutes = config.mail.codeTtlMinutes;
+    const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+
+    // 同一邮箱重复提交时覆盖旧的暂存记录，用户改了用户名或密码也能生效
+    await prisma.pendingRegistration.upsert({
+      where: { email },
+      create: { email, username, passwordHash, expiresAt },
+      update: { username, passwordHash, expiresAt },
+    });
+
+    // 顺手清理过期暂存记录，失败不影响主流程
+    void prisma.pendingRegistration
+      .deleteMany({ where: { expiresAt: { lt: new Date() } } })
+      .catch(() => undefined);
+
+    try {
+      await issueAndSendCode(email, 'REGISTER');
+    } catch (err) {
+      // 60 秒冷却说明上一封验证码仍在有效期内，照常进入验证码步骤；
+      // 其余错误（邮件发送失败）直接抛出，此时没有创建任何账号，用户可重试
+      if (!(err instanceof EmailCodeError && err.status === 429)) throw err;
+    }
+
+    return {
+      requiresEmailCode: true as const,
+      email,
+      expiresInMinutes: ttlMinutes,
+      resendCooldownSeconds: config.mail.resendCooldownSeconds,
+    };
+  }
+
+  /**
+   * 注册第二步：校验验证码 → 创建用户 → 直接签发 Token
+   * 邮箱已验证，因此新用户 emailVerified 直接为 true
+   */
+  async completeRegistration(email: string, code: string) {
+    const pending = await prisma.pendingRegistration.findUnique({ where: { email } });
+    if (!pending) throw new EmailCodeError('注册信息已失效，请重新提交注册', 400);
+
+    if (pending.expiresAt.getTime() < Date.now()) {
+      await prisma.pendingRegistration.delete({ where: { id: pending.id } }).catch(() => undefined);
+      throw new EmailCodeError('注册信息已失效，请重新提交注册', 400);
+    }
+
+    await consumeCode(email, 'REGISTER', code);
+
+    // 验证码有效期内可能有人抢先注册同名用户，落库前再确认一次
+    const conflict = await prisma.user.findFirst({
+      where: { OR: [{ email }, { username: pending.username }] },
+    });
+    if (conflict) {
+      await prisma.pendingRegistration.delete({ where: { id: pending.id } }).catch(() => undefined);
+      throw new Error(conflict.email === email ? '邮箱已被注册' : '用户名已被使用');
+    }
+
     const user = await prisma.user.create({
-      data: { username, email, password: hashedPassword },
-      // select 只返回安全字段，排除 password
+      data: {
+        username: pending.username,
+        email,
+        password: pending.passwordHash,
+        emailVerified: true,
+      },
       select: PUBLIC_USER_SELECT,
     });
+    await prisma.pendingRegistration.delete({ where: { id: pending.id } }).catch(() => undefined);
 
     const tokens = this.generateTokens({ userId: user.id, role: user.role });
     await this.storeRefreshToken(user.id, tokens.refreshToken);
-
-    try {
-      await issueAndSendCode(user.email, 'EMAIL_VERIFY');
-    } catch (err) {
-      logger.warn(`[auth] 注册验证码发送失败 email=${user.email}`, { error: String(err) });
-    }
 
     return { user, ...tokens };
   }
@@ -197,10 +250,22 @@ export class AuthService {
   }
 
   /**
-   * 请求邮箱验证码（注册后重发 / 登录二次校验重发）
+   * 重发验证码（注册 / 注册后邮箱验证 / 登录二次校验）
    * 不暴露邮箱是否已注册：无论结果如何调用方都返回成功
    */
-  async requestEmailCode(email: string, purpose: 'EMAIL_VERIFY' | 'LOGIN_2FA') {
+  async requestEmailCode(email: string, purpose: 'REGISTER' | 'EMAIL_VERIFY' | 'LOGIN_2FA') {
+    if (purpose === 'REGISTER') {
+      // 只有存在待注册记录才重发，否则说明流程已失效
+      const pending = await prisma.pendingRegistration.findUnique({
+        where: { email },
+        select: { email: true, expiresAt: true },
+      });
+      if (!pending || pending.expiresAt.getTime() < Date.now()) return { sent: false };
+
+      await issueAndSendCode(email, 'REGISTER');
+      return { sent: true };
+    }
+
     const user = await prisma.user.findUnique({ where: { email }, select: { email: true, emailVerified: true } });
     if (!user) return { sent: false };
     if (purpose === 'EMAIL_VERIFY' && user.emailVerified) return { sent: false, alreadyVerified: true };

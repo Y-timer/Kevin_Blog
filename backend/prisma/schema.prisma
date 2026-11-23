@@ -145,14 +145,14 @@ model RefreshToken {
 }
 
 /**
- * 邮箱验证码：密码重置 / 注册邮箱验证 / 登录二次校验共用
+ * 邮箱验证码：注册 / 密码重置 / 邮箱验证 / 登录二次校验共用
  * codeHash 为 HMAC-SHA256(email + purpose + code)，库中不落明文码
  */
 model EmailCode {
   id         String    @id @default(uuid())
   email      String    @db.VarChar(191)
   codeHash   String    @map("code_hash") @db.VarChar(64)
-  purpose    String    @db.VarChar(32) // PASSWORD_RESET | EMAIL_VERIFY | LOGIN_2FA
+  purpose    String    @db.VarChar(32) // REGISTER | PASSWORD_RESET | EMAIL_VERIFY | LOGIN_2FA
   attempts   Int       @default(0)
   expiresAt  DateTime  @map("expires_at")
   consumedAt DateTime? @map("consumed_at")
@@ -161,4 +161,20 @@ model EmailCode {
   @@index([email, purpose, consumedAt])
   @@index([expiresAt])
   @@map("email_codes")
+}
+
+/**
+ * 待注册记录：提交注册表单后先暂存，邮箱验证码通过才真正创建 User
+ * 避免「注册了但没验证」的半成品账号，也避免邮箱被占坑
+ */
+model PendingRegistration {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  username     String
+  passwordHash String   @map("password_hash")
+  expiresAt    DateTime @map("expires_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([expiresAt])
+  @@map("pending_registrations")
 }

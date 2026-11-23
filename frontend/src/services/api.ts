@@ -20,6 +20,7 @@ const authEndpoints = new Set([
   '/auth/login',
   '/auth/login/verify',
   '/auth/register',
+  '/auth/register/verify',
   '/auth/refresh',
   '/auth/logout',
   '/auth/email-code',

@@ -19,10 +19,22 @@ export class AuthController {
   async register(req: Request, res: Response) {
     try {
       const { username, email, password } = req.body;
-      const result = await authService.register(username, email, password);
+      // 只暂存注册信息并发码，验证码通过后才真正建号
+      const result = await authService.startRegistration(username, email, password);
       res.status(201).json({ data: result });
-    } catch (err: any) {
-      res.status(400).json({ message: err.message });
+    } catch (err) {
+      respondError(res, err, 400);
+    }
+  }
+
+  /** 注册第二阶段：校验邮箱验证码，通过后创建账号并登录 */
+  async registerVerify(req: Request, res: Response) {
+    try {
+      const { email, code } = req.body;
+      const result = await authService.completeRegistration(email, code);
+      res.status(201).json({ data: result });
+    } catch (err) {
+      respondError(res, err, 400);
     }
   }
 

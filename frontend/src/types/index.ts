@@ -84,7 +84,7 @@ export function isEmailCodeChallenge(res: LoginResponse): res is EmailCodeChalle
 }
 
 /** 邮箱验证码用途，与后端保持一致 */
-export type EmailCodePurpose = 'EMAIL_VERIFY' | 'LOGIN_2FA';
+export type EmailCodePurpose = 'REGISTER' | 'EMAIL_VERIFY' | 'LOGIN_2FA';
 
 export interface ApiResponse<T> {
   data: T;

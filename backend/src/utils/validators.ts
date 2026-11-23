@@ -45,9 +45,14 @@ export const loginVerifySchema = z.object({
   code: emailCode,
 });
 
+export const registerVerifySchema = z.object({
+  email: z.string().email(),
+  code: emailCode,
+});
+
 export const emailCodeRequestSchema = z.object({
   email: z.string().email(),
-  purpose: z.enum(['EMAIL_VERIFY', 'LOGIN_2FA']),
+  purpose: z.enum(['REGISTER', 'EMAIL_VERIFY', 'LOGIN_2FA']),
 });
 
 export const verifyEmailSchema = z.object({

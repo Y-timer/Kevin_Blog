@@ -5,6 +5,7 @@ import { authenticate } from '../middlewares/auth';
 import { validate } from '../middlewares/validate';
 import {
   registerSchema,
+  registerVerifySchema,
   loginSchema,
   profileSchema,
   changePasswordSchema,
@@ -30,6 +31,9 @@ const codeLimiter = rateLimit({
 });
 
 router.post('/register', validate(registerSchema), (req, res) => authController.register(req, res));
+router.post('/register/verify', codeLimiter, validate(registerVerifySchema), (req, res) =>
+  authController.registerVerify(req, res),
+);
 router.post('/login', validate(loginSchema), (req, res) => authController.login(req, res));
 router.post('/login/verify', codeLimiter, validate(loginVerifySchema), (req, res) =>
   authController.loginVerify(req, res),
