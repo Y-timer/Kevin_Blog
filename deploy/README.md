@@ -130,3 +130,28 @@ sudo journalctl -u kevin-blog -n 100 --no-pager
 - **进程被强制终止或机器断电。** `.deploy/switching` 记录本轮 `run.*` 目录名。先确认没有部署在执行。如果 `.deploy/previous` 已指向这一轮且后端和页面健康，说明发布已完成，可以移除 `switching` 标记。如果发布没有完成，停止 `kevin-blog`，检查该轮 `backup`，把已移入其中的原产物移回对应线上路径。在移回每项前，把同名的现有新产物移到另一个空目录留存。完成后按首次接管或日常更新的原管理方式启动 3001，确认恢复后才移除标记。
 
 恢复涉及的目录只有 `backend/dist`、`backend/node_modules` 和 `frontend/dist`。手工移动时应使用相同文件系统上的备份位置。首次接管前遗留的产物仍按当时的启动方式和数据库权限管理。
+
+## 5. 邮箱验证码（Resend）
+
+注册、登录二次校验和自助密码重置依赖邮件发送。注册采用「先验证邮箱再建号」：提交表单只写入 `pending_registrations` 暂存表，验证码通过后才创建 `users` 记录，10 分钟内未验证则作废。上线前必须完成两件事，否则注册和登录都会因缺表报错（未配置 API Key 时不会真发信，验证码会打印在后端日志里，开发环境还会写入 `backend/.dev-emails.log`）。
+
+**第一步：变更表结构。** 生产库不会自动同步 Prisma schema，需手工执行增量 SQL。
+
+```bash
+cd /www/wwwroot/Kevin_Blog
+mysql -u root -p KevinSpace < backend/prisma/sql/2026-11-23-email-codes.sql
+mysql -u root -p KevinSpace < backend/prisma/sql/2026-11-23-pending-registrations.sql
+mysql -u root -p KevinSpace -e "SHOW COLUMNS FROM users LIKE 'email_verified'; DESC email_codes; DESC pending_registrations;"
+```
+
+**第二步：配置 `backend/.env`。** 完整变量说明见 `backend/.env.example`。
+
+```bash
+RESEND_API_KEY=re_xxxxxxxx
+MAIL_FROM="KevinSpace <no-reply@your-domain.com>"
+SITE_URL=https://your-domain.com
+# 留空时按「是否配置了 RESEND_API_KEY」自动决定是否开启登录验证码
+LOGIN_EMAIL_CODE_ENABLED=
+```
+
+`MAIL_FROM` 的域名必须在 Resend 后台完成验证并配置好 SPF/DKIM，否则只有账号绑定的邮箱能收到邮件。改完执行 `sudo systemctl restart kevin-blog`，然后打开首页试一次注册，检查 `journalctl -u kevin-blog -n 50` 中是否出现 `[mail] 验证码已发送`。

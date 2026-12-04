@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { cn } from '../../utils/cn';
 import { useAuthStore } from '../../store/authStore';
+import Avatar from '../common/Avatar';
 
 const navLinks = [
   { to: '/#home', label: '首页' },
@@ -87,10 +88,10 @@ export default function Navbar() {
             <li className="relative" ref={userMenuRef}>
               <button
                 onClick={() => setUserMenuOpen(!userMenuOpen)}
-                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-2 border-[rgba(0,229,255,0.3)] text-sm font-bold text-white transition-all hover:border-[#00e5ff] hover:shadow-[0_0_12px_rgba(0,229,255,0.3)]"
-                style={{ background: 'linear-gradient(135deg, #00e5ff, #b44dff)' }}
+                aria-label="账户菜单"
+                className="flex h-9 w-9 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 border-[rgba(0,229,255,0.3)] transition-all hover:border-[#00e5ff] hover:shadow-[0_0_12px_rgba(0,229,255,0.3)]"
               >
-                {user.username.charAt(0).toUpperCase()}
+                <Avatar src={user.avatar} name={user.username} size={32} />
               </button>
               {userMenuOpen && (
                 <div className="card absolute top-full right-0 z-50 mt-2 w-36 rounded-xl py-2 shadow-[0_4px_24px_rgba(0,0,0,0.6)]">

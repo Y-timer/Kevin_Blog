@@ -1,15 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { User, Lock, FileText, Heart, LogOut } from 'lucide-react';
+import { User, Lock, FileText, Heart, LogOut, Camera, Loader2 } from 'lucide-react';
 import ParticleBackground from '../components/layout/ParticleBackground';
 import Footer from '../components/layout/Footer';
 import ScrollToTop from '../components/layout/ScrollToTop';
+import Avatar from '../components/common/Avatar';
 import { useAuthStore } from '../store/authStore';
 import { getMe, logout as logoutApi } from '../services/auth';
+import { uploadAvatar } from '../services/upload';
+import { prepareAvatar, validateAvatarFile } from '../utils/image';
 import api from '../services/api';
 import type { Post } from '../types';
 import { getApiErrorMessage } from '../utils/errors';
@@ -44,7 +47,21 @@ export default function UserCenterPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const authLogout = useAuthStore((s) => s.logout);
+  const setStoreUser = useAuthStore((s) => s.setUser);
   const accountId = useAuthStore((s) => s.user?.id);
+
+  // 头像上传：本地预览 + 上传状态 + 结果提示
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [avatarMsg, setAvatarMsg] = useState('');
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+
+  // blob 预览用完要释放，避免内存泄漏
+  useEffect(() => {
+    return () => {
+      if (avatarPreview?.startsWith('blob:')) URL.revokeObjectURL(avatarPreview);
+    };
+  }, [avatarPreview]);
 
   const { data: user } = useQuery({ queryKey: ['me', accountId], queryFn: getMe, enabled: !!accountId, staleTime: 30 * 1000 });
 
@@ -90,6 +107,43 @@ export default function UserCenterPage() {
     },
     onError: (e) => setPasswordMsg(getApiErrorMessage(e, '修改失败')),
   });
+
+  const openAvatarPicker = () => {
+    if (avatarUploading) return;
+    avatarInputRef.current?.click();
+  };
+
+  /** 选图 → 本地预览 → 压缩 → 上传 → 同步 store 与查询缓存 */
+  const handleAvatarChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // 清空 value，否则连续选同一张图不会触发 change
+    event.target.value = '';
+    if (!file) return;
+
+    const invalid = validateAvatarFile(file);
+    if (invalid) {
+      setAvatarMsg(invalid);
+      return;
+    }
+
+    setAvatarMsg('');
+    setAvatarUploading(true);
+    setAvatarPreview(URL.createObjectURL(file));
+
+    try {
+      const prepared = await prepareAvatar(file);
+      const updated = await uploadAvatar(prepared);
+      setStoreUser(updated);
+      await qc.invalidateQueries({ queryKey: ['me'] });
+      setAvatarPreview(updated.avatar || null);
+      setAvatarMsg('头像已更新');
+    } catch (e) {
+      setAvatarPreview(null);
+      setAvatarMsg(getApiErrorMessage(e, '头像上传失败，请重试'));
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
 
   const handleLogout = async () => {
     try {
@@ -143,22 +197,84 @@ export default function UserCenterPage() {
         <div style={{ maxWidth: '1024px', margin: '0 auto', padding: '0 24px' }} className="py-10">
           {/* 用户介绍卡片 */}
           <div className="card mb-8 flex flex-col items-center gap-6 p-8 sm:flex-row sm:items-start mt-6">
-            <div
-              className="flex h-20 w-20 flex-shrink-0 items-center justify-center rounded-full text-3xl font-bold text-white"
-              style={{ background: 'linear-gradient(135deg, #00e5ff, #b44dff)' }}
-            >
-              {user?.username?.charAt(0).toUpperCase() || 'U'}
+            {/* 头像：点击即可更换，悬浮出现遮罩提示 */}
+            <div className="relative flex-shrink-0">
+              <button
+                type="button"
+                onClick={openAvatarPicker}
+                disabled={avatarUploading}
+                aria-label="点击更换头像"
+                title="点击更换头像"
+                className="group relative block h-20 w-20 overflow-hidden rounded-full ring-1 ring-[rgba(0,229,255,0.25)] transition-all hover:ring-[rgba(0,229,255,0.7)] hover:shadow-[0_0_20px_rgba(0,229,255,0.25)] disabled:cursor-wait"
+              >
+                <Avatar
+                  src={avatarPreview ?? user?.avatar}
+                  name={user?.username}
+                  size={80}
+                  className="transition-transform duration-300 group-hover:scale-105"
+                />
+                <span className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-[rgba(10,10,15,0.72)] opacity-0 transition-opacity group-hover:opacity-100">
+                  <Camera size={18} className="text-[#00e5ff]" />
+                  <span className="text-[0.62rem] tracking-wide text-[#e0e0e8]">更换</span>
+                </span>
+                {avatarUploading && (
+                  <span className="absolute inset-0 flex items-center justify-center bg-[rgba(10,10,15,0.75)]">
+                    <Loader2 size={20} className="animate-spin text-[#00e5ff]" />
+                  </span>
+                )}
+              </button>
+              <input
+                ref={avatarInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                className="hidden"
+                onChange={handleAvatarChange}
+              />
             </div>
+
             <div className="flex-1 text-center sm:text-left">
               <h1 className="mb-1 text-2xl font-bold text-[#e0e0e8]">{user?.username || '...'}</h1>
-              <p className="mb-3 text-sm text-[#606078]">{user?.email}</p>
+              <p className="mb-3 flex flex-wrap items-center justify-center gap-2 text-sm text-[#606078] sm:justify-start">
+                {user?.email}
+                {user &&
+                  (user.emailVerified ? (
+                    <span className="rounded-md border border-[rgba(0,229,255,0.15)] bg-[rgba(0,229,255,0.08)] px-1.5 py-0.5 text-[0.68rem] text-[#00e5ff]">
+                      已验证
+                    </span>
+                  ) : (
+                    <Link
+                      to="/verify-email"
+                      className="rounded-md border border-[rgba(255,45,149,0.25)] bg-[rgba(255,45,149,0.08)] px-1.5 py-0.5 text-[0.68rem] text-[#ff2d95] transition-colors hover:bg-[rgba(255,45,149,0.16)]"
+                    >
+                      未验证，去验证
+                    </Link>
+                  ))}
+              </p>
               <p className="max-w-lg text-sm leading-relaxed text-[#9090a8]">{user?.bio || '暂无个人简介'}</p>
-              <span
-                className="mt-3 inline-block rounded-lg border border-[rgba(0,229,255,0.15)] bg-[rgba(0,229,255,0.08)] px-3 py-1 font-mono text-xs text-[#00e5ff]"
-                style={{ fontFamily: 'var(--font-mono)', fontWeight: 'bold' }}
-              >
-                {user?.role === 'ADMIN' ? '管理员' : '用户'}
-              </span>
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+                <span
+                  className="inline-block rounded-lg border border-[rgba(0,229,255,0.15)] bg-[rgba(0,229,255,0.08)] px-3 py-1 font-mono text-xs text-[#00e5ff]"
+                  style={{ fontFamily: 'var(--font-mono)', fontWeight: 'bold' }}
+                >
+                  {user?.role === 'ADMIN' ? '管理员' : '用户'}
+                </span>
+                <button
+                  type="button"
+                  onClick={openAvatarPicker}
+                  disabled={avatarUploading}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.03)] px-3 py-1 text-xs font-medium text-[#9090a8] transition-all hover:border-[rgba(0,229,255,0.3)] hover:bg-[rgba(0,229,255,0.06)] hover:text-[#00e5ff] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {avatarUploading ? <Loader2 size={13} className="animate-spin" /> : <Camera size={13} />}
+                  {avatarUploading ? '上传中...' : user?.avatar ? '更换头像' : '上传头像'}
+                </button>
+              </div>
+              {avatarMsg && (
+                <p
+                  className={`mt-2 text-xs ${avatarMsg.includes('失败') || avatarMsg.includes('仅支持') || avatarMsg.includes('不能超过') ? 'text-[#ff2d95]' : 'text-[#00ff88]'}`}
+                >
+                  {avatarMsg}
+                </p>
+              )}
             </div>
           </div>
 

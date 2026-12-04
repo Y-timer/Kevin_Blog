@@ -3,10 +3,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { ArrowLeft, User, Mail, Lock, Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, User, Mail, Lock, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import ParticleBackground from '../components/layout/ParticleBackground';
+import CodeField from '../components/auth/CodeField';
+import { useCountdown } from '../hooks/useCountdown';
 import { useAuthStore } from '../store/authStore';
-import { register as registerApi } from '../services/auth';
+import { register as registerApi, verifyRegistration, requestEmailCode } from '../services/auth';
 import type { RegisterInput } from '../types';
 import { getApiErrorMessage } from '../utils/errors';
 
@@ -23,11 +25,21 @@ const registerSchema = z
   });
 
 export default function RegisterPage() {
-  const [showPwd, setShowPwd] = useState(false);   //显示密码
-  const [agreed, setAgreed] = useState(false);     //是否同意条款
-  const [serverError, setServerError] = useState('');  //服务器错误消息
+  const [showPwd, setShowPwd] = useState(false); //显示密码
+  const [agreed, setAgreed] = useState(false); //是否同意条款
+  const [serverError, setServerError] = useState(''); //服务器错误消息
   const [toastVisible, setToastVisible] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // 两步注册：先提交资料拿到验证码，验证通过后才创建账号
+  const [step, setStep] = useState<'form' | 'code'>('form');
+  const [pendingEmail, setPendingEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [verifyError, setVerifyError] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const [resending, setResending] = useState(false);
+  const countdown = useCountdown();
+
   const navigate = useNavigate();
   const loginState = useAuthStore((s) => s.login);
 
@@ -37,6 +49,13 @@ export default function RegisterPage() {
     };
   }, []);
 
+  const showToast = (msg: string) => {
+    setServerError(msg);
+    setToastVisible(true);
+    if (toastTimer.current) clearTimeout(toastTimer.current as unknown as number);
+    toastTimer.current = setTimeout(() => setToastVisible(false), 3500);
+  };
+
   const {
     register,
     handleSubmit,
@@ -45,19 +64,61 @@ export default function RegisterPage() {
     resolver: zodResolver(registerSchema),
   });
 
+  /** 第一步：提交资料，后端暂存并发送验证码 */
   const onSubmit = async (data: RegisterInput) => {
     setServerError('');
     try {
-      const result = await registerApi(data);
+      const challenge = await registerApi(data);
+      setPendingEmail(challenge.email);
+      setCode('');
+      setVerifyError('');
+      setStep('code');
+      countdown.start(challenge.resendCooldownSeconds);
+    } catch (err) {
+      showToast(getApiErrorMessage(err, '注册失败，请稍后重试'));
+    }
+  };
+
+  /** 第二步：验证码通过后才真正建号并登录 */
+  const handleVerifyCode = async (value?: string) => {
+    const submitted = value ?? code;
+    if (submitted.length !== 6 || verifying) return;
+    setVerifying(true);
+    setVerifyError('');
+    try {
+      const result = await verifyRegistration(pendingEmail, submitted);
       loginState(result.user, result.accessToken, result.refreshToken);
       navigate('/');
     } catch (err) {
-      const msg = getApiErrorMessage(err, '注册失败，请稍后重试');
-      setServerError(msg);
-      setToastVisible(true);
-      if (toastTimer.current) clearTimeout(toastTimer.current as unknown as number);
-      toastTimer.current = setTimeout(() => setToastVisible(false), 3000);
+      const msg = getApiErrorMessage(err, '验证失败，请稍后重试');
+      setVerifyError(msg);
+      setCode('');
+      // 注册信息过期后只能回到表单重新填写
+      if (msg.includes('重新提交注册')) setStep('form');
+    } finally {
+      setVerifying(false);
     }
+  };
+
+  const handleResendCode = async () => {
+    if (countdown.running || resending) return;
+    setResending(true);
+    setVerifyError('');
+    try {
+      const { cooldownSeconds } = await requestEmailCode(pendingEmail, 'REGISTER');
+      countdown.start(cooldownSeconds);
+      setCode('');
+    } catch (err) {
+      setVerifyError(getApiErrorMessage(err, '验证码发送失败，请稍后重试'));
+    } finally {
+      setResending(false);
+    }
+  };
+
+  const backToForm = () => {
+    setStep('form');
+    setCode('');
+    setVerifyError('');
   };
 
   return (
@@ -85,6 +146,8 @@ export default function RegisterPage() {
             </Link>
           </div>
 
+          {step === 'form' ? (
+            <>
           {/* 标题 */}
           <div className="mb-1.5 text-center">
             <h1 className="text-text-primary text-2xl font-bold tracking-[-0.3px]">创建账户</h1>
@@ -279,6 +342,82 @@ export default function RegisterPage() {
               GitHub
             </button>
           </div>
+
+            </>
+          ) : (
+            <>
+              {/* 验证码阶段：通过后才真正创建账号 */}
+              <div className="mb-1.5 text-center">
+                <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-[rgba(0,229,255,0.25)] bg-[rgba(0,229,255,0.06)]">
+                  <ShieldCheck size={22} className="text-[#00e5ff]" />
+                </div>
+                <h1 className="text-text-primary text-2xl font-bold tracking-[-0.3px]">验证你的邮箱</h1>
+                <p className="text-text-muted mt-1.5 text-sm">
+                  验证码已发送至
+                  <span className="ml-1 font-medium text-[#00e5ff]">{pendingEmail}</span>
+                </p>
+              </div>
+
+              <div className="mt-7 flex flex-col gap-4.5">
+                <CodeField
+                  value={code}
+                  onChange={setCode}
+                  onComplete={handleVerifyCode}
+                  autoFocus
+                  disabled={verifying}
+                />
+
+                {verifyError && <p className="text-center text-xs text-[#ff2d95]">{verifyError}</p>}
+
+                <button
+                  type="button"
+                  onClick={() => handleVerifyCode()}
+                  disabled={code.length !== 6 || verifying}
+                  className="group relative w-full overflow-hidden rounded-lg py-[13px] text-[0.96rem] font-bold tracking-[0.5px] text-white transition-all duration-300 hover:-translate-y-px disabled:cursor-not-allowed disabled:opacity-60"
+                  style={{ background: 'linear-gradient(135deg, #b44dff, #00e5ff)' }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.boxShadow = '0 0 28px rgba(180, 77, 255, 0.35)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.boxShadow = 'none';
+                  }}
+                >
+                  <span
+                    className="absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+                    style={{ background: 'linear-gradient(135deg, #00e5ff, #ff2d95)' }}
+                  />
+                  <span className="relative z-10">{verifying ? '验证中...' : '验证并创建账户'}</span>
+                </button>
+
+                <div className="flex items-center justify-between text-[0.82rem]">
+                  <button
+                    type="button"
+                    onClick={backToForm}
+                    className="flex items-center gap-1 text-[#606078] transition-colors hover:text-[#00e5ff]"
+                  >
+                    <ArrowLeft size={14} />
+                    返回修改信息
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResendCode}
+                    disabled={countdown.running || resending}
+                    className="text-[#606078] transition-colors hover:text-[#00e5ff] disabled:cursor-not-allowed disabled:text-[#3d3d4d]"
+                  >
+                    {countdown.running
+                      ? `${countdown.seconds} 秒后可重新发送`
+                      : resending
+                        ? '发送中...'
+                        : '重新发送验证码'}
+                  </button>
+                </div>
+
+                <p className="text-center text-[0.76rem] leading-relaxed text-[#4a4a5c]">
+                  账号会在验证码校验通过后创建，10 分钟内未验证则需要重新注册。
+                </p>
+              </div>
+            </>
+          )}
 
           {/* 登录链接 */}
           <p className="mt-5 text-center text-[0.86rem] text-[#606078]">

@@ -6,6 +6,8 @@ import RequireAuth from './components/layout/RequireAuth';
 const HomePage = lazy(() => import('./pages/HomePage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
+const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
 const ArticleDetailPage = lazy(() => import('./pages/ArticleDetailPage'));
 const UserCenterPage = lazy(() => import('./pages/UserCenterPage'));
 const EditorPage = lazy(() => import('./pages/EditorPage'));
@@ -42,6 +44,15 @@ function App() {
           }
         />
         <Route path="/post/:slug" element={<ArticleDetailPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route
+          path="/verify-email"
+          element={
+            <RequireAuth>
+              <VerifyEmailPage />
+            </RequireAuth>
+          }
+        />
         <Route
           path="/user/center"
           element={

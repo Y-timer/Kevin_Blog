@@ -30,7 +30,19 @@ app.use(
 );
 
 // Serve uploaded images
-app.use('/uploads', express.static('uploads'));
+// 头像和配图会被前端页面从别的源直接引用（开发时前端在 5173，接口在 3000），
+// helmet 默认的 Cross-Origin-Resource-Policy: same-origin 会让浏览器拒绝渲染，
+// 所以这里显式放开为 cross-origin；文件名带时间戳+随机哈希，可放心长缓存。
+app.use(
+  '/uploads',
+  express.static('uploads', {
+    maxAge: '30d',
+    immutable: true,
+    setHeaders: (res) => {
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    },
+  }),
+);
 
 // Parsing
 app.use(express.json({ limit: '10mb' }));

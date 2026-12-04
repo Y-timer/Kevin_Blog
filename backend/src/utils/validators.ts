@@ -37,6 +37,39 @@ export const changePasswordSchema = z.object({
   newPassword: z.string().min(8).refine((value) => Buffer.byteLength(value) <= 72),
 });
 
+/** 6 位数字验证码 */
+const emailCode = z.string().regex(/^\d{6}$/);
+
+export const loginVerifySchema = z.object({
+  email: z.string().email(),
+  code: emailCode,
+});
+
+export const registerVerifySchema = z.object({
+  email: z.string().email(),
+  code: emailCode,
+});
+
+export const emailCodeRequestSchema = z.object({
+  email: z.string().email(),
+  purpose: z.enum(['REGISTER', 'EMAIL_VERIFY', 'LOGIN_2FA']),
+});
+
+export const verifyEmailSchema = z.object({
+  email: z.string().email(),
+  code: emailCode,
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().email(),
+});
+
+export const resetPasswordSchema = z.object({
+  email: z.string().email(),
+  code: emailCode,
+  newPassword: z.string().min(8).refine((value) => Buffer.byteLength(value) <= 72),
+});
+
 export const postSchema = z.object({
   title: z.string().trim().min(1).max(200),
   content: z.string().min(1).refine((value) => value.trim().length > 0),

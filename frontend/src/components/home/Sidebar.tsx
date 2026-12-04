@@ -82,10 +82,10 @@ export default function Sidebar({ onCategoryClick, activeCategoryId, onSearch }:
           关于作者
         </h4>
         <p className="text-[0.9rem] leading-relaxed text-[#9090a8]">
-          全栈工程师 & 网络安全爱好者，专注于 <span className="font-semibold text-[#00e5ff]">Web 全栈开发</span>、{' '}
-          <span className="font-semibold text-[#00e5ff]">云原生架构</span> 与{' '}
-          <span className="font-semibold text-[#00e5ff]">安全攻防</span>。 「未知攻，焉知防」——
-          以攻防视角构建更安全的系统。
+          一个前端想做
+          <span className="font-semibold text-[#00e5ff]"> 全栈 </span>， 全栈又想搞
+          <span className="font-semibold text-[#00e5ff]"> AI </span>
+          的折腾型选手。 研究技术、开发应用、尝试各种新东西， 主打一个什么都想试试，什么都还得学学。
         </p>
       </div>
 
