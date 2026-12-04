@@ -7,7 +7,7 @@ import { generateAccessToken, generateRefreshToken, verifyRefreshToken, TokenPay
 import { consumeCode, issueAndSendCode, EmailCodeError } from './emailCode.service';
 
 /** 对外返回的用户字段，统一在此维护，避免 password 泄漏 */
-const PUBLIC_USER_SELECT = {
+export const PUBLIC_USER_SELECT = {
   id: true,
   username: true,
   email: true,
