@@ -21,6 +21,9 @@ const catOptions = [
   { value: '性能优化', label: '性能优化' },
   { value: '开源项目', label: '开源项目' },
   { value: '技术随笔', label: '技术随笔' },
+  { value: 'AI应用开发', label: 'AI应用开发'},
+  { value: 'AI Agent', label: 'AI Agent'},
+
 ];
 
 interface EditorDraft {

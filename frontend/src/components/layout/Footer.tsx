@@ -96,7 +96,9 @@ export default function Footer() {
             <ul className="flex list-none flex-col gap-2">
               <li>
                 <a
-                  href="#"
+                  href="https://github.com/Y-timer"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="text-sm text-[#606078] transition-colors hover:text-[#00e5ff]"
                   style={{ textShadow: 'none' }}
                 >

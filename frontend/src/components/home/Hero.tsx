@@ -37,7 +37,7 @@ export default function Hero() {
 
       <div className="relative z-10" style={{ maxWidth: '1280px', margin: '0 auto', padding: '0 24px' }}>
         {/* Badge */}
-        <span
+        {/* <span
           className="mb-7 inline-block rounded-[20px] border border-[rgba(0,229,255,0.25)] px-[18px] py-[6px] text-[0.82rem] tracking-[2px] text-[#00e5ff] uppercase"
           style={{
             fontFamily: 'var(--font-mono)',
@@ -45,13 +45,13 @@ export default function Hero() {
           }}
         >
           Version 2.0 · 现已上线
-        </span>
+        </span> */}
 
         {/* Title */}
         <h1 className="mb-[18px] text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.25] font-extrabold tracking-[-0.5px]">
-          探索<span className="gradient-text">技术前沿</span>
+          保持<span className="gradient-text">好奇</span>
           <br />
-          记录思考与创造
+          拒绝无聊
         </h1>
 
         {/* Slogan */}
@@ -59,7 +59,7 @@ export default function Hero() {
           className="mb-9 text-[1.12rem] leading-[1.8] text-[#9090a8]"
           style={{ maxWidth: '580px', margin: '0 auto 36px' }}
         >
-          在代码与架构的交汇处，分享关于 AI、Web 开发、系统设计与安全攻防的深度思考与实战经验。
+          写点代码，做点应用，顺便记录一路上的奇思妙想。
         </p>
 
         {/* Stats */}

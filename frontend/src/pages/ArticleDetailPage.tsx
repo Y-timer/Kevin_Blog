@@ -23,6 +23,7 @@ export default function ArticleDetailPage() {
   const articleProgress = useReadingProgress();
   const currentUser = useAuthStore((s) => s.user);
 
+  // 变量的定义
   const {
     data: post,
     isLoading,
@@ -74,8 +75,7 @@ export default function ArticleDetailPage() {
     queryKey: ['comments', post?.id],
     queryFn: ({ pageParam, signal }) => getComments(post!.id, pageParam, signal),
     initialPageParam: 1,
-    getNextPageParam: ({ pagination }) =>
-      pagination.page < pagination.totalPages ? pagination.page + 1 : undefined,
+    getNextPageParam: ({ pagination }) => (pagination.page < pagination.totalPages ? pagination.page + 1 : undefined),
     enabled: !!post?.id,
   });
   const postComments = commentsQuery.data?.pages.flatMap((page) => page.data) ?? [];
@@ -210,25 +210,51 @@ export default function ArticleDetailPage() {
                     to={`/post/${neighbors.prev.slug}`}
                     className="card block p-[22px] text-left transition-all duration-300 hover:-translate-y-0.5 hover:border-[rgba(0,229,255,0.25)]"
                     style={{ boxShadow: 'none' }}
-                    onMouseEnter={(e) => { e.currentTarget.style.boxShadow = '0 0 30px rgba(0,229,255,0.15), 0 0 60px rgba(180,77,255,0.08)'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.boxShadow = 'none'; }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.boxShadow = '0 0 30px rgba(0,229,255,0.15), 0 0 60px rgba(180,77,255,0.08)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.boxShadow = 'none';
+                    }}
                   >
-                    <div className="mb-1.5 text-[0.76rem] font-[var(--font-mono)] tracking-[1.5px] text-[#606078] uppercase" style={{ fontFamily: 'var(--font-mono)' }}>&larr; 上一篇</div>
-                    <div className="text-[0.95rem] leading-[1.4] font-semibold text-[#9090a8]">{neighbors.prev.title}</div>
+                    <div
+                      className="mb-1.5 text-[0.76rem] font-[var(--font-mono)] tracking-[1.5px] text-[#606078] uppercase"
+                      style={{ fontFamily: 'var(--font-mono)' }}
+                    >
+                      &larr; 上一篇
+                    </div>
+                    <div className="text-[0.95rem] leading-[1.4] font-semibold text-[#9090a8]">
+                      {neighbors.prev.title}
+                    </div>
                   </Link>
-                ) : <div />}
+                ) : (
+                  <div />
+                )}
                 {neighbors?.next ? (
                   <Link
                     to={`/post/${neighbors.next.slug}`}
                     className="card ml-auto block p-[22px] text-right transition-all duration-300 hover:-translate-y-0.5 hover:border-[rgba(0,229,255,0.25)]"
                     style={{ boxShadow: 'none' }}
-                    onMouseEnter={(e) => { e.currentTarget.style.boxShadow = '0 0 30px rgba(0,229,255,0.15), 0 0 60px rgba(180,77,255,0.08)'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.boxShadow = 'none'; }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.boxShadow = '0 0 30px rgba(0,229,255,0.15), 0 0 60px rgba(180,77,255,0.08)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.boxShadow = 'none';
+                    }}
                   >
-                    <div className="mb-1.5 text-[0.76rem] font-[var(--font-mono)] tracking-[1.5px] text-[#606078] uppercase" style={{ fontFamily: 'var(--font-mono)' }}>下一篇 &rarr;</div>
-                    <div className="text-[0.95rem] leading-[1.4] font-semibold text-[#9090a8]">{neighbors.next.title}</div>
+                    <div
+                      className="mb-1.5 text-[0.76rem] font-[var(--font-mono)] tracking-[1.5px] text-[#606078] uppercase"
+                      style={{ fontFamily: 'var(--font-mono)' }}
+                    >
+                      下一篇 &rarr;
+                    </div>
+                    <div className="text-[0.95rem] leading-[1.4] font-semibold text-[#9090a8]">
+                      {neighbors.next.title}
+                    </div>
                   </Link>
-                ) : <div />}
+                ) : (
+                  <div />
+                )}
               </nav>
 
               {/* Comments */}
@@ -259,18 +285,20 @@ export default function ArticleDetailPage() {
             </div>
 
             {/* Sidebar */}
-            {post && <ArticleSidebar
-              author={{
-                initials: post?.author?.username?.slice(0, 2).toUpperCase() || 'NX',
-                name: post?.author?.username || 'Nexus',
-                bio: post?.author?.bio || '全栈工程师 & 网络安全爱好者，专注于 Web 全栈开发、云原生架构与安全攻防。',
-                articles: globalStats?.posts || 0,
-                subscribers: globalStats?.users || 0,
-                columns: 0,
-              }}
-              tocItems={post?.content ? extractToc(post.content) : []}
-              relatedPosts={relatedPosts || []}
-            />}
+            {post && (
+              <ArticleSidebar
+                author={{
+                  initials: post?.author?.username?.slice(0, 2).toUpperCase() || 'NX',
+                  name: post?.author?.username || 'Nexus',
+                  bio: post?.author?.bio || '全栈工程师 & 网络安全爱好者，专注于 Web 全栈开发、云原生架构与安全攻防。',
+                  articles: globalStats?.posts || 0,
+                  subscribers: globalStats?.users || 0,
+                  columns: 0,
+                }}
+                tocItems={post?.content ? extractToc(post.content) : []}
+                relatedPosts={relatedPosts || []}
+              />
+            )}
           </div>
         </div>
       </main>
