@@ -4,7 +4,7 @@ import { slugify } from '../utils/slug';
 export class TagService {
   async findAll() {
     return prisma.tag.findMany({
-      include: { _count: { select: { posts: true } } },
+      include: { _count: { select: { posts: { where: { post: { published: true } } } } } },
       orderBy: { name: 'asc' },
     });
   }

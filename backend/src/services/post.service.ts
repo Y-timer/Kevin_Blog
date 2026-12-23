@@ -10,6 +10,7 @@ const postInclude = {
 
 export class PostService {
   async findAll(params: {
+    summary?: '1';
     page?: number;
     pageSize?: number;
     categoryId?: string;
@@ -25,10 +26,7 @@ export class PostService {
     if (categoryId) where.categoryId = categoryId;
     if (tagId) where.tags = { some: { tagId } };
     if (search) {
-      where.OR = [
-        { title: { contains: search } },
-        { content: { contains: search } },
-      ];
+      where.OR = [{ title: { contains: search } }, { content: { contains: search } }];
     }
 
     const [posts, total] = await Promise.all([
@@ -43,9 +41,20 @@ export class PostService {
     ]);
 
     return {
-      data: posts.map((p) => ({
-        ...p,
-        tags: p.tags.map((pt) => pt.tag),
+      data: posts.map(({ content, tags, ...post }) => ({
+        ...post,
+        ...(params.summary
+          ? {
+              excerpt:
+                post.excerpt ||
+                content
+                  .slice(0, 400)
+                  .replace(/[#*_~>`]/g, '')
+                  .slice(0, 130),
+              readingMinutes: Math.max(1, Math.ceil(content.length / 300)),
+            }
+          : { content }),
+        tags: tags.map((pt) => pt.tag),
       })),
       pagination: {
         page,
@@ -64,7 +73,12 @@ export class PostService {
     if (!updated) return null;
     const post = await prisma.post.findFirst({
       where: { slug, published: true },
-      include: postInclude,
+      include: {
+        ...postInclude,
+        author: {
+          select: { ...postInclude.author.select, _count: { select: { posts: { where: { published: true } } } } },
+        },
+      },
     });
     if (!post) return null;
 

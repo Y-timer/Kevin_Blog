@@ -7,6 +7,6 @@ import { tagSchema } from '../utils/validators';
 const router = Router();
 
 router.get('/', (req, res) => tagController.list(req, res));
-router.post('/', authenticate, validate(tagSchema), (req, res) => tagController.create(req, res));
+router.post('/', authenticate, requireAdmin, validate(tagSchema), (req, res) => tagController.create(req, res));
 
 export default router;

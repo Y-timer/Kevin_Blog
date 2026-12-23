@@ -1,14 +1,5 @@
-import { useNavigate } from 'react-router-dom';
-import type { Post } from '../../types';
-
-/**
- * 文章卡片组件
- *
- * 交互设计：
- * - 整个卡片可点击 → navigate 到 /post/:slug
- * - 标签点击 → e.stopPropagation() 阻止冒泡，避免触发卡片导航
- * - hover 效果通过 group class 联动内部元素 + onMouseEnter/Leave 控制 boxShadow
- */
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import type { PostSummary } from '../../types';
 
 const categoryStyles: Record<string, string> = {
   'AI & ML': 'bg-[rgba(0,229,255,0.12)] text-[#00e5ff]',
@@ -18,33 +9,33 @@ const categoryStyles: Record<string, string> = {
 };
 
 interface ArticleCardProps {
-  post: Post;
+  post: PostSummary;
   index: number;
-}
-
-function readingTime(content: string): number {
-  const wordsPerMin = 300;
-  return Math.max(1, Math.ceil(content.length / wordsPerMin));
 }
 
 export default function ArticleCard({ post, index }: ArticleCardProps) {
   const navigate = useNavigate();
+  const { key, search, hash } = useLocation();
+  const origin = { returnPath: '/' + search + hash, scrollKey: key };
+  function remember() {
+    try {
+      sessionStorage.setItem('blog-scroll:' + key, String(window.scrollY));
+    } catch {
+      /* storage unavailable */
+    }
+  }
   const catClass = categoryStyles[post.category?.name || ''] || 'bg-[rgba(0,229,255,0.12)] text-[#00e5ff]';
   const postUrl = `/post/${post.slug}`;
 
   const handleCardClick = () => {
-    navigate(postUrl);
-  };
-
-  const handleTagClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    // Future: navigate to tag filter page
+    remember();
+    navigate(postUrl, { state: origin });
   };
 
   return (
     <article
       onClick={handleCardClick}
-      className="card group relative cursor-pointer overflow-hidden px-[30px] py-[28px] transition-all duration-300 hover:-translate-y-[2px] hover:border-[rgba(0,229,255,0.25)] hover:bg-[#1a1a28]"
+      className="card group relative cursor-pointer [overflow-wrap:anywhere] overflow-hidden px-[30px] py-[28px] transition-all duration-300 hover:-translate-y-[2px] hover:border-[rgba(0,229,255,0.25)] hover:bg-[#1a1a28]"
       style={{
         animationDelay: `${index * 0.1}s`,
         boxShadow: 'none',
@@ -62,40 +53,37 @@ export default function ArticleCard({ post, index }: ArticleCardProps) {
 
       {/* Title */}
       <h3 className="relative z-10 mb-[10px] text-[1.22rem] leading-[1.4] font-bold">
-        <span className="text-[#e0e0e8] transition-colors group-hover:text-[#00e5ff]">{post.title}</span>
+        <Link
+          to={postUrl}
+          state={origin}
+          onClick={(e) => {
+            e.stopPropagation();
+            remember();
+          }}
+          className="text-[#e0e0e8] transition-colors group-hover:text-[#00e5ff]"
+        >
+          {post.title}
+        </Link>
       </h3>
 
-      {/* Excerpt —— 优先用后端存好的摘课文，否则从正文去除 Markdown 语法后截取 */}
-      <p className="relative z-10 mb-4 text-[0.94rem] leading-[1.75] text-[#9090a8]">
-        {post.excerpt ||
-          (() => {
-            const txt = post.content || '';
-            return txt
-              .replace(/^#{1,6}\s+|^\*\*|^__|^[*\->]|`{1,3}/gm, '')
-              .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-              .replace(/\n+/g, ' ')
-              .trim()
-              .slice(0, 130);
-          })() ||
-          '暂无摘要'}
-        ...
-      </p>
+      <p className="relative z-10 mb-4 text-[0.94rem] leading-[1.75] text-[#9090a8]">{post.excerpt || '暂无摘要'}</p>
 
       {/* Meta */}
-      <div className="relative z-10 flex flex-wrap items-center gap-4 text-[0.82rem] text-[#606078]">
+      <div className="relative z-10 flex flex-wrap items-center gap-4 text-[0.82rem] text-[#9696ad]">
         <span className="font-[var(--font-mono)]" style={{ fontFamily: 'var(--font-mono)' }}>
           {new Date(post.createdAt).toLocaleDateString('zh-CN')}
         </span>
-        <span>{readingTime(post.content)} min read</span>
+        <span>约 {post.readingMinutes} 分钟</span>
         <div className="flex flex-wrap gap-2">
           {post.tags?.map((tag) => (
-            <span
+            <Link
+              to={'/?tag=' + tag.id + '#articles'}
               key={tag.id}
-              onClick={handleTagClick}
-              className="cursor-pointer rounded-[10px] bg-[rgba(255,255,255,0.04)] px-[10px] py-[2px] text-[0.76rem] text-[#606078] transition-colors hover:bg-[rgba(0,229,255,0.1)] hover:text-[#00e5ff]"
+              onClick={(e) => e.stopPropagation()}
+              className="cursor-pointer rounded-[10px] bg-[rgba(255,255,255,0.04)] px-[10px] py-[2px] text-[0.76rem] text-[#9696ad] transition-colors hover:bg-[rgba(0,229,255,0.1)] hover:text-[#00e5ff]"
             >
               {tag.name}
-            </span>
+            </Link>
           ))}
         </div>
       </div>

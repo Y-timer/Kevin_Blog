@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /editor
+Disallow: /user/
+Disallow: /oauth/
+
+Sitemap: https://kevinblog.site/sitemap.xml

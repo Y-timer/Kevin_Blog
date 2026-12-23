@@ -32,13 +32,15 @@ export interface Post {
   views: number;
   likes: number;
   authorId: string;
-  author?: User;
+  author?: User & { _count?: { posts: number } };
   categoryId?: string;
   category?: Category;
   tags?: Tag[];
   createdAt: string;
   updatedAt: string;
 }
+
+export type PostSummary = Omit<Post, 'content'> & { readingMinutes: number };
 
 export interface Category {
   id: string;
@@ -110,4 +112,16 @@ export interface RegisterInput {
   email: string;
   password: string;
   confirmPassword: string;
+}
+
+export interface Manuscript {
+  id: string;
+  title: string;
+  state: 'DRAFT' | 'PENDING' | 'RETURNED' | 'PUBLISHED';
+  revision: number;
+  updatedAt: string;
+  author: { username: string };
+  postId: string | null;
+  post?: { slug: string; createdAt?: string };
+  payload?: { title: string; category: string; tags: string[]; excerpt: string; content: string };
 }

@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
  * 动态粒子背景 —— Canvas 绘制下落粒子 + 连线效果
  *
  * 核心逻辑：
- * - 粒子数量 = (画布面积 / 14000)，上限 120 个
+ * - 粒子数量 = (画布面积 / 14000)，移动端上限 18 个，桌面端上限 90 个
  * - 粒子颜色：50% 青色 (hue 187) + 50% 紫色 (hue 275)，用 HSLA 控制透明度
  * - 粒子从顶部向下飘落，到底部后重置回顶部
  * - 距离 < 120px 的粒子对之间画半透明连线，距离越近线越亮
@@ -15,7 +15,7 @@ export default function ParticleBackground() {
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -82,7 +82,7 @@ export default function ParticleBackground() {
 
     const init = () => {
       resize();
-      const count = Math.min(Math.floor((w * h) / 14000), 120);
+      const count = Math.min(Math.floor((w * h) / 14000), w < 768 ? 18 : 90);
       particles = Array.from({ length: count }, () => new Particle());
     };
 

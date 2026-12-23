@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/layout/Layout';
 import RequireAuth from './components/layout/RequireAuth';
 
+const PolicyPage = lazy(() => import('./pages/PolicyPage'));
 const HomePage = lazy(() => import('./pages/HomePage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
@@ -22,10 +23,18 @@ function GuestGuard({ children }: { children: React.ReactNode }) {
 
 function App() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#0a0a0f]" />}>
+    <Suspense
+      fallback={
+        <div role="status" className="text-text-secondary min-h-screen bg-[#0a0a0f] pt-24 text-center">
+          正在加载…
+        </div>
+      }
+    >
       <Routes>
         <Route element={<Layout />}>
           <Route path="/" element={<HomePage />} />
+          <Route path="/terms" element={<PolicyPage />} />
+          <Route path="/privacy" element={<PolicyPage />} />
         </Route>
         <Route
           path="/login"

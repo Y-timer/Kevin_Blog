@@ -1,5 +1,5 @@
 import api from './api';
-import type { Post, Pagination, Comment, Category } from '../types';
+import type { Post, PostSummary, Pagination, Comment, Category } from '../types';
 
 /**
  * 文章相关 API 调用封装
@@ -17,8 +17,8 @@ export async function getPosts(params?: {
   categoryId?: string;
   tagId?: string;
   search?: string;
-}): Promise<{ data: Post[]; pagination: Pagination }> {
-  const res = await api.get('/posts', { params });
+}): Promise<{ data: PostSummary[]; pagination: Pagination }> {
+  const res = await api.get('/posts', { params: { ...params, summary: 1 } });
   return res.data;
 }
 
@@ -47,7 +47,11 @@ export async function createPost(data: {
 }
 
 /** 获取文章评论（分页） */
-export async function getComments(postId: string, page = 1, signal?: AbortSignal): Promise<{ data: Comment[]; pagination: Pagination }> {
+export async function getComments(
+  postId: string,
+  page = 1,
+  signal?: AbortSignal,
+): Promise<{ data: Comment[]; pagination: Pagination }> {
   const res = await api.get(`/comments/post/${postId}`, { params: { page }, signal });
   return res.data;
 }

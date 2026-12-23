@@ -1,5 +1,6 @@
+import Reactions from '../components/article/Reactions';
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useLocation } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import { useAuthStore } from '../store/authStore';
@@ -18,6 +19,9 @@ import { extractToc } from '../utils/toc';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 export default function ArticleDetailPage() {
+  const { state } = useLocation();
+  const returnPath =
+    typeof state?.returnPath === 'string' && /^\/(?:[?#]|$)/.test(state.returnPath) ? state.returnPath : '/';
   const { slug } = useParams<{ slug: string }>();
   const [scrolled, setScrolled] = useState(false);
   const articleProgress = useReadingProgress();
@@ -40,13 +44,7 @@ export default function ArticleDetailPage() {
   });
   const notFound = isAxiosError(error) && error.response?.status === 404;
 
-  useDocumentTitle(post?.title);
-
-  // 全局统计数据（用于侧边栏作者卡片）
-  const { data: globalStats } = useQuery({
-    queryKey: ['stats'],
-    queryFn: () => api.get('/stats').then((r) => r.data.data),
-  });
+  useDocumentTitle(post?.title, post);
 
   // 相关推荐：同分类文章（或最新文章），排除当前篇
   const { data: relatedPosts } = useQuery({
@@ -96,7 +94,7 @@ export default function ArticleDetailPage() {
     window.addEventListener('scroll', onScroll, { passive: true });
     window.scrollTo(0, 0);
     return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+  }, [slug]);
 
   return (
     <div style={{ minHeight: '100vh', position: 'relative', zIndex: 1 }}>
@@ -130,7 +128,8 @@ export default function ArticleDetailPage() {
             />
           </Link>
           <Link
-            to="/"
+            to={returnPath}
+            state={{ scrollKey: state?.scrollKey }}
             className="group inline-flex items-center gap-1 text-[0.88rem] font-semibold text-[#9090a8] transition-all duration-300 hover:text-[#00e5ff]"
           >
             <span className="text-[1.1rem] transition-transform duration-300 group-hover:-translate-x-[3px]">
@@ -147,7 +146,13 @@ export default function ArticleDetailPage() {
           <div className="grid grid-cols-1 gap-10 py-5 pb-[60px] lg:grid-cols-[1fr_280px]">
             {/* Article body —— min-w-0 防止长代码/URL 撑破网格，把侧边栏挤出去 */}
             <div className="min-w-0">
-              {isLoading && <div className="py-20 text-center text-sm text-[#606078]">加载中...</div>}
+              {isLoading && (
+                <div role="status" aria-label="正在加载文章" className="animate-pulse space-y-8 py-14">
+                  <div className="h-12 w-2/3 rounded bg-white/10" />
+                  <div className="h-5 w-1/3 rounded bg-white/10" />
+                  <div className="h-64 rounded bg-white/5" />
+                </div>
+              )}
               {isError && (
                 <div className="py-20 text-center">
                   <p className="mb-3 text-sm text-[#ff2d95]">{notFound ? '文章不存在或尚未发布' : '文章加载失败'}</p>
@@ -177,28 +182,30 @@ export default function ArticleDetailPage() {
                   categoryClass="cat-ai"
                   title={post?.title || '加载中...'}
                   subtitle={post?.excerpt || ''}
-                  author={post?.author?.username || 'Nexus'}
-                  authorInitials={post?.author?.username?.slice(0, 2).toUpperCase() || 'NX'}
+                  author={post?.author?.username || 'KevinBlog'}
+                  authorInitials={post?.author?.username?.slice(0, 2).toUpperCase() || 'KB'}
                   date={post?.createdAt ? new Date(post.createdAt).toLocaleDateString('zh-CN') : ''}
-                  readTime={post?.content ? `${Math.max(1, Math.ceil(post.content.length / 300))} min read` : ''}
+                  readTime={post?.content ? `约 ${Math.max(1, Math.ceil(post.content.length / 300))} 分钟` : ''}
                 />
               )}
 
               {/* Article content */}
               {post && <MarkdownRenderer content={post.content} />}
 
+              {post && <Reactions key={post.id} post={post} userId={currentUser?.id} />}
               {/* Tags */}
               {post && (
                 <div className="my-10 flex flex-wrap gap-2.5 border-y border-[rgba(255,255,255,0.06)] py-6">
                   {(post.tags || []).length > 0 &&
                     post.tags!.map((tag) => (
-                      <span
-                        key={typeof tag === 'string' ? tag : tag.id}
+                      <Link
+                        to={'/?tag=' + tag.id + '#articles'}
+                        key={tag.id}
                         className="cursor-pointer rounded-[18px] border border-[rgba(255,255,255,0.06)] bg-[rgba(255,255,255,0.03)] px-4 py-1.5 text-[0.82rem] font-[var(--font-mono)] text-[#606078] transition-all hover:border-[#00e5ff] hover:bg-[rgba(0,229,255,0.06)] hover:text-[#00e5ff] hover:shadow-[0_0_10px_rgba(0,229,255,0.1)]"
                         style={{ fontFamily: 'var(--font-mono)' }}
                       >
-                        {tag.name || ''}
-                      </span>
+                        {tag.name}
+                      </Link>
                     ))}
                 </div>
               )}
@@ -260,7 +267,7 @@ export default function ArticleDetailPage() {
               {/* Comments */}
               {post && (
                 <CommentSection
-                  key={post.id}
+                  key={post.id + currentUser?.id}
                   comments={postComments}
                   total={commentsQuery.data?.pages[0].pagination.total}
                   loading={commentsQuery.isLoading}
@@ -288,12 +295,10 @@ export default function ArticleDetailPage() {
             {post && (
               <ArticleSidebar
                 author={{
-                  initials: post?.author?.username?.slice(0, 2).toUpperCase() || 'NX',
-                  name: post?.author?.username || 'Nexus',
-                  bio: post?.author?.bio || '全栈工程师 & 网络安全爱好者，专注于 Web 全栈开发、云原生架构与安全攻防。',
-                  articles: globalStats?.posts || 0,
-                  subscribers: globalStats?.users || 0,
-                  columns: 0,
+                  initials: post?.author?.username?.slice(0, 2).toUpperCase() || 'KB',
+                  name: post?.author?.username || 'KevinBlog',
+                  bio: post.author?.bio || '',
+                  articles: post.author?._count?.posts,
                 }}
                 tocItems={post?.content ? extractToc(post.content) : []}
                 relatedPosts={relatedPosts || []}

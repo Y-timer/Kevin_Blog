@@ -24,7 +24,7 @@ export default function Hero() {
   });
 
   return (
-    <section className="relative overflow-hidden pt-20 pb-[60px] text-center">
+    <section id="home" className="relative overflow-hidden pt-20 pb-[60px] text-center">
       {/* Radial glow behind hero */}
       <div
         className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
@@ -63,10 +63,13 @@ export default function Hero() {
         </p>
 
         {/* Stats */}
-        <div className="flex flex-wrap justify-center gap-12">
-          <StatCounter end={stats?.posts || 0} label="文章" />
-          <StatCounter end={stats?.users || 0} label="用户" />
-          <StatCounter end={0} suffix="+" label="持续更新" />
+        <div className="min-h-18">
+          {stats && (
+            <div className="flex flex-wrap justify-center gap-12">
+              <StatCounter end={stats?.posts || 0} label="文章" />
+              <StatCounter end={stats?.users || 0} label="用户" />
+            </div>
+          )}
         </div>
       </div>
     </section>

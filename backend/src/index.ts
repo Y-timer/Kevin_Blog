@@ -12,7 +12,7 @@ import routes from './routes';
 const app = express();
 
 // Security
-app.use(helmet());
+app.use(helmet({ contentSecurityPolicy: { directives: { imgSrc: ["'self'", 'data:', 'https:'] } } }));
 app.use(
   cors({
     origin: config.corsOrigin,

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import Manuscripts from '../components/Manuscripts';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -21,6 +22,7 @@ const tabs = [
   { key: 'profile', label: '个人资料', icon: User },
   { key: 'password', label: '修改密码', icon: Lock },
   { key: 'posts', label: '我的文章', icon: FileText },
+  { key: 'drafts', label: '稿件箱', icon: FileText },
   { key: 'favorites', label: '我的收藏', icon: Heart },
 ] as const;
 type TabKey = (typeof tabs)[number]['key'];
@@ -41,7 +43,9 @@ const passwordSchema = z
 type PasswordForm = z.infer<typeof passwordSchema>;
 
 export default function UserCenterPage() {
-  const [activeTab, setActiveTab] = useState<TabKey>('profile');
+  const [params, setParams] = useSearchParams();
+  const activeTab: TabKey = tabs.find((tab) => tab.key === params.get('tab'))?.key ?? 'profile';
+  const setActiveTab = (tab: TabKey) => setParams({ tab });
   const [profileMsg, setProfileMsg] = useState('');
   const [passwordMsg, setPasswordMsg] = useState('');
   const navigate = useNavigate();
@@ -63,7 +67,12 @@ export default function UserCenterPage() {
     };
   }, [avatarPreview]);
 
-  const { data: user } = useQuery({ queryKey: ['me', accountId], queryFn: getMe, enabled: !!accountId, staleTime: 30 * 1000 });
+  const { data: user } = useQuery({
+    queryKey: ['me', accountId],
+    queryFn: getMe,
+    enabled: !!accountId,
+    staleTime: 30 * 1000,
+  });
 
   const profileForm = useForm<ProfileForm>({
     resolver: zodResolver(profileSchema),
@@ -185,7 +194,7 @@ export default function UserCenterPage() {
             </Link>
             <button
               onClick={handleLogout}
-              className="text-text-secondary hover:text-accent-pink flex items-center gap-1 text-sm font-bold transition-colors ml-5"
+              className="text-text-secondary hover:text-accent-pink ml-5 flex items-center gap-1 text-sm font-bold transition-colors"
             >
               <LogOut size={14} /> 退出
             </button>
@@ -196,7 +205,7 @@ export default function UserCenterPage() {
       <main style={{ paddingTop: '64px' }}>
         <div style={{ maxWidth: '1024px', margin: '0 auto', padding: '0 24px' }} className="py-10">
           {/* 用户介绍卡片 */}
-          <div className="card mb-8 flex flex-col items-center gap-6 p-8 sm:flex-row sm:items-start mt-6">
+          <div className="card mt-6 mb-8 flex flex-col items-center gap-6 p-8 sm:flex-row sm:items-start">
             {/* 头像：点击即可更换，悬浮出现遮罩提示 */}
             <div className="relative flex-shrink-0">
               <button
@@ -205,7 +214,7 @@ export default function UserCenterPage() {
                 disabled={avatarUploading}
                 aria-label="点击更换头像"
                 title="点击更换头像"
-                className="group relative block h-20 w-20 overflow-hidden rounded-full ring-1 ring-[rgba(0,229,255,0.25)] transition-all hover:ring-[rgba(0,229,255,0.7)] hover:shadow-[0_0_20px_rgba(0,229,255,0.25)] disabled:cursor-wait"
+                className="group relative block h-20 w-20 overflow-hidden rounded-full ring-1 ring-[rgba(0,229,255,0.25)] transition-all hover:shadow-[0_0_20px_rgba(0,229,255,0.25)] hover:ring-[rgba(0,229,255,0.7)] disabled:cursor-wait"
               >
                 <Avatar
                   src={avatarPreview ?? user?.avatar}
@@ -284,7 +293,7 @@ export default function UserCenterPage() {
               <button
                 key={tab.key}
                 onClick={() => setActiveTab(tab.key)}
-                className={`-mb-[1px] flex font-bold items-center gap-2 border-b-2 px-5 py-3 text-sm font-medium whitespace-nowrap transition-all ${activeTab === tab.key ? 'border-[#00e5ff] text-[#00e5ff]' : 'border-transparent text-[#606078] hover:text-[#9090a8]'}`}
+                className={`-mb-[1px] flex items-center gap-2 border-b-2 px-5 py-3 text-sm font-bold font-medium whitespace-nowrap transition-all ${activeTab === tab.key ? 'border-[#00e5ff] text-[#00e5ff]' : 'border-transparent text-[#606078] hover:text-[#9090a8]'}`}
               >
                 <tab.icon size={16} /> {tab.label}
               </button>
@@ -292,7 +301,8 @@ export default function UserCenterPage() {
           </div>
 
           {/* Tab content */}
-          <div className="card p-8 mb-10">
+          <div className="card mb-10 p-8">
+            {activeTab === 'drafts' && user && <Manuscripts key={user.id} user={user} />}
             {activeTab === 'profile' && (
               <form onSubmit={profileForm.handleSubmit((d) => profileMut.mutate(d))} className="max-w-md">
                 <h2 className="mb-6 text-lg font-bold text-[#e0e0e8]">编辑个人资料</h2>
@@ -407,6 +417,9 @@ export default function UserCenterPage() {
             {activeTab === 'favorites' && (
               <div>
                 <h2 className="mb-6 text-lg font-bold text-[#e0e0e8]">我的收藏</h2>
+                {favoritesQuery.isError && (
+                  <button onClick={() => void favoritesQuery.refetch()}>收藏加载失败，点击重试</button>
+                )}
                 {favoritesQuery.isLoading && <p className="text-sm text-[#606078]">加载中...</p>}
                 {favoritesQuery.data?.length === 0 && <p className="text-sm text-[#606078]">暂无收藏</p>}
                 <div className="flex flex-col gap-3">

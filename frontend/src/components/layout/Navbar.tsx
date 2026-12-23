@@ -15,7 +15,7 @@ export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   const userMenuRef = useRef<HTMLLIElement>(null);
   const { user, isAuthenticated, logout } = useAuthStore();
 
@@ -66,22 +66,22 @@ export default function Navbar() {
         <ul className="hidden list-none items-center gap-2 md:flex">
           {navLinks.map((link) => (
             <li key={link.label}>
-              <a
-                href={link.to}
+              <Link
+                to={link.to}
                 className={cn(
                   'rounded-3xl px-[18px] py-2 text-[0.92rem] font-medium tracking-[0.3px] transition-all duration-300',
-                  location.hash === link.to || (link.to === '/#home' && !location.hash && pathname === '/')
+                  hash === link.to.slice(1) || (link.to === '/#home' && !hash && pathname === '/')
                     ? 'bg-[rgba(0,229,255,0.08)] text-[#00e5ff]'
                     : 'text-[#9090a8] hover:bg-[rgba(0,229,255,0.08)] hover:text-[#00e5ff] hover:[text-shadow:0_0_12px_#00e5ff]',
                 )}
                 style={
-                  location.hash === link.to || (link.to === '/#home' && !location.hash && pathname === '/')
+                  hash === link.to.slice(1) || (link.to === '/#home' && !hash && pathname === '/')
                     ? { textShadow: '0 0 12px #00e5ff', boxShadow: '0 0 16px rgba(0,229,255,0.06)' }
                     : {}
                 }
               >
                 {link.label}
-              </a>
+              </Link>
             </li>
           ))}
           {isAuthenticated && user ? (
@@ -168,14 +168,14 @@ export default function Navbar() {
         >
           <div className="flex flex-col gap-1 py-5">
             {navLinks.map((link) => (
-              <a
+              <Link
                 key={link.label}
-                href={link.to}
+                to={link.to}
                 onClick={() => setMenuOpen(false)}
                 className="px-4 py-3 text-center text-[#9090a8] transition-all hover:bg-[rgba(0,229,255,0.06)] hover:text-[#00e5ff]"
               >
                 {link.label}
-              </a>
+              </Link>
             ))}
             {isAuthenticated && user ? (
               <>
@@ -185,6 +185,13 @@ export default function Navbar() {
                   className="px-4 py-3 text-center text-[#9090a8] transition-all hover:bg-[rgba(0,229,255,0.06)] hover:text-[#00e5ff]"
                 >
                   用户中心
+                </Link>
+                <Link
+                  to="/editor"
+                  onClick={() => setMenuOpen(false)}
+                  className="text-accent-cyan px-4 py-3 text-center"
+                >
+                  写文章
                 </Link>
                 <button
                   onClick={() => {

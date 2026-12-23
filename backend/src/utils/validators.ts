@@ -21,6 +21,7 @@ export const paginationQuery = z.object({
 
 export const postListQuery = paginationQuery.extend({
   categoryId: z.string().uuid().optional(),
+  summary: z.literal('1').optional(),
   tagId: z.string().uuid().optional(),
   search: z.string().trim().max(200).optional(),
   published: z.enum(['true', 'false']).optional(),

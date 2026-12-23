@@ -1,24 +1,26 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { getPosts, getCategories } from '../../services/post';
-import api from '../../services/api';
+import api, { apiBaseUrl } from '../../services/api';
 import { useState } from 'react';
 import type { Category, Tag } from '../../types';
 
 interface SidebarProps {
   onCategoryClick?: (categoryId: string, categoryName: string) => void;
+  search: string;
+  tagId: string;
   activeCategoryId?: string;
   onSearch?: (query: string) => void;
 }
 
 const categoryColors = ['#00e5ff', '#00ff88', '#ff2d95', '#ff6d3a', '#b44dff', '#ffcc00', '#00ffcc', '#ff8800'];
 
-export default function Sidebar({ onCategoryClick, activeCategoryId, onSearch }: SidebarProps) {
-  const [searchInput, setSearchInput] = useState('');
+export default function Sidebar({ search, tagId, onCategoryClick, activeCategoryId, onSearch }: SidebarProps) {
+  const [searchInput, setSearchInput] = useState(search);
 
   const { data: recentData } = useQuery({
-    queryKey: ['recentPosts'],
-    queryFn: () => getPosts({ pageSize: 5 }),
+    queryKey: ['posts', { search: '', categoryId: '', tagId: '', page: 1 }],
+    queryFn: () => getPosts({ page: 1, pageSize: 20 }),
     staleTime: 60 * 1000,
   });
   const recentPosts = recentData?.data?.slice(0, 5) || [];
@@ -46,7 +48,7 @@ export default function Sidebar({ onCategoryClick, activeCategoryId, onSearch }:
   };
 
   return (
-    <aside className="flex flex-col gap-7" id="categories">
+    <aside className="flex min-w-0 flex-col gap-7">
       {/* 搜索框 */}
       {onSearch && (
         <div className="card p-6">
@@ -64,7 +66,7 @@ export default function Sidebar({ onCategoryClick, activeCategoryId, onSearch }:
                 if (e.key === 'Enter') handleSearch();
               }}
               placeholder="输入关键词..."
-              className="flex-1 rounded-lg border border-[rgba(255,255,255,0.06)] bg-[#111118] px-3.5 py-2.5 text-sm text-[#e0e0e8] transition-all outline-none focus:border-[#00e5ff] focus:shadow-[0_0_12px_rgba(0,229,255,0.12)]"
+              className="min-w-0 flex-1 rounded-lg border border-[rgba(255,255,255,0.06)] bg-[#111118] px-3.5 py-2.5 text-sm text-[#e0e0e8] transition-all outline-none focus:border-[#00e5ff] focus:shadow-[0_0_12px_rgba(0,229,255,0.12)]"
             />
             <button
               onClick={handleSearch}
@@ -77,7 +79,7 @@ export default function Sidebar({ onCategoryClick, activeCategoryId, onSearch }:
       )}
 
       {/* About author */}
-      <div className="card p-6">
+      <div id="about" className="card p-6">
         <h4 className="mb-[18px] flex items-center gap-2 border-b border-[rgba(255,255,255,0.06)] pb-3 text-base font-bold before:h-[18px] before:w-1 before:rounded-sm before:bg-[#00e5ff] before:content-['']">
           关于作者
         </h4>
@@ -90,7 +92,7 @@ export default function Sidebar({ onCategoryClick, activeCategoryId, onSearch }:
       </div>
 
       {/* Categories */}
-      <div className="card p-6">
+      <div id="categories" className="card p-6">
         <h4 className="mb-[18px] flex items-center gap-2 border-b border-[rgba(255,255,255,0.06)] pb-3 text-base font-bold before:h-[18px] before:w-1 before:rounded-sm before:bg-[#00e5ff] before:content-['']">
           文章分类
         </h4>
@@ -145,37 +147,21 @@ export default function Sidebar({ onCategoryClick, activeCategoryId, onSearch }:
         </h4>
         <div className="flex flex-wrap gap-2">
           {(tagData || []).map((tag) => (
-            <a
+            <Link
               key={tag.id}
-              href={`#${tag.name}`}
-              className="rounded-2xl border border-[rgba(255,255,255,0.06)] px-3.5 py-1.5 text-xs text-[#9090a8] transition-all hover:border-[#00e5ff] hover:bg-[rgba(0,229,255,0.06)] hover:text-[#00e5ff] hover:shadow-[0_0_12px_rgba(0,229,255,0.08)]"
+              aria-current={tagId === tag.id ? 'true' : undefined}
+              to={tagId === tag.id ? '/#articles' : `/?tag=${tag.id}#articles`}
+              className="aria-current:text-accent-cyan aria-current:border-accent-cyan rounded-2xl border border-[rgba(255,255,255,0.06)] px-3.5 py-1.5 text-xs text-[#9090a8] transition-all hover:border-[#00e5ff] hover:bg-[rgba(0,229,255,0.06)] hover:text-[#00e5ff] hover:shadow-[0_0_12px_rgba(0,229,255,0.08)]"
             >
               {tag.name}
-            </a>
+            </Link>
           ))}
         </div>
       </div>
 
-      {/* Subscribe */}
-      <div className="card p-6">
-        <h4 className="mb-[18px] flex items-center gap-2 border-b border-[rgba(255,255,255,0.06)] pb-3 text-base font-bold before:h-[18px] before:w-1 before:rounded-sm before:bg-[#00e5ff] before:content-['']">
-          订阅更新
-        </h4>
-        <p className="mb-3.5 text-sm text-[#9090a8]">每周推送精选技术文章，绝无垃圾邮件。</p>
-        <form onSubmit={(e) => e.preventDefault()} className="flex gap-2">
-          <input
-            type="email"
-            placeholder="your@email.com"
-            className="flex-1 rounded-lg border border-[rgba(255,255,255,0.06)] bg-[#111118] px-3.5 py-2.5 text-sm text-[#e0e0e8] transition-all outline-none focus:border-[#00e5ff] focus:shadow-[0_0_12px_rgba(0,229,255,0.12)]"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-gradient-to-r from-[#00e5ff] to-[#b44dff] px-[18px] py-2.5 text-sm font-semibold whitespace-nowrap text-white transition-all duration-300 hover:-translate-y-px hover:shadow-[0_0_20px_rgba(0,229,255,0.3)]"
-          >
-            订阅
-          </button>
-        </form>
-      </div>
+      <a className="card p-5 text-center text-sm" href={apiBaseUrl + '/rss.xml'}>
+        通过 RSS 订阅最新文章 ↗
+      </a>
     </aside>
   );
 }

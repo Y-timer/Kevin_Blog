@@ -15,7 +15,7 @@ export const config = {
   mail: {
     resendApiKey: process.env.RESEND_API_KEY || '',
     // 未验证自有域名时，Resend 只允许从 onboarding@resend.dev 发给你自己账号的邮箱
-    from: process.env.MAIL_FROM || 'KevinSpace <onboarding@resend.dev>',
+    from: process.env.MAIL_FROM || 'KevinBlog <onboarding@resend.dev>',
     // 验证码使用 HMAC 哈希存储，密钥独立于 JWT；未单独配置时回退到 JWT 密钥
     codeSecret: process.env.EMAIL_CODE_SECRET || process.env.JWT_ACCESS_SECRET || 'dev-email-code-secret',
     // 验证码有效期（分钟）

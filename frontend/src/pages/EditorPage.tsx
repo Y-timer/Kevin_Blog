@@ -1,14 +1,15 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useAuthStore } from '../store/authStore';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import ParticleBackground from '../components/layout/ParticleBackground';
 import Footer from '../components/layout/Footer';
 import ScrollToTop from '../components/layout/ScrollToTop';
 import MarkdownRenderer from '../components/article/MarkdownRenderer';
-import { createPost, getPostForEdit, getCategories } from '../services/post';
+import { getPostForEdit, getCategories } from '../services/post';
 import { getAssetUrl, uploadImage } from '../services/upload';
 import api from '../services/api';
-import type { Category, Post, Tag } from '../types';
+import type { Category, Post, Manuscript } from '../types';
 import { getApiErrorMessage } from '../utils/errors';
 
 const catOptions = [
@@ -21,9 +22,8 @@ const catOptions = [
   { value: '性能优化', label: '性能优化' },
   { value: '开源项目', label: '开源项目' },
   { value: '技术随笔', label: '技术随笔' },
-  { value: 'AI应用开发', label: 'AI应用开发'},
-  { value: 'AI Agent', label: 'AI Agent'},
-
+  { value: 'AI应用开发', label: 'AI应用开发' },
+  { value: 'AI Agent', label: 'AI Agent' },
 ];
 
 interface EditorDraft {
@@ -53,7 +53,56 @@ function estimateReadTime(text: string): number {
 
 export default function EditorPage() {
   const { slug } = useParams<{ slug?: string }>();
-  return <Editor key={slug ?? 'new'} slug={slug} />;
+  const [params] = useSearchParams();
+  const id = params.get('draft');
+  const user = useAuthStore((s) => s.user);
+  const source = useQuery({
+    queryKey: ['editor', user?.id, id, slug],
+    enabled: !!user,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    queryFn: async () => {
+      const post = slug ? await getPostForEdit(slug) : undefined;
+      let draftId = id;
+      if (post) {
+        const { data } = await api.get<{ data: Manuscript[] }>('/manuscripts');
+        draftId = data.data.find((d) => d.postId === post.id)?.id ?? null;
+      }
+      const draft = draftId ? (await api.get<{ data: Manuscript }>('/manuscripts/' + draftId)).data.data : undefined;
+      return { post, draft };
+    },
+  });
+  if (source.isError)
+    return (
+      <div className="p-10">
+        无法读取稿件。
+        <button className="text-accent-cyan" onClick={() => void source.refetch()}>
+          重试
+        </button>{' '}
+        · <Link to="/user/center?tab=drafts">返回稿件箱</Link>
+      </div>
+    );
+  if (!user || !source.data)
+    return (
+      <p role="status" className="p-10">
+        正在载入编辑器…
+      </p>
+    );
+  const { post, draft } = source.data;
+  if (draft?.state === 'PENDING')
+    return (
+      <p className="p-10">
+        稿件正在审核，修改前请先在
+        <Link className="text-accent-cyan" to="/user/center?tab=drafts">
+          稿件箱
+        </Link>
+        撤回。
+      </p>
+    );
+  const draftKey = 'kevinblog:' + user.id + ':' + (draft?.id ?? post?.id ?? 'new');
+  return <Editor key={draftKey} draftKey={draftKey} post={post} draft={draft} admin={user.role === 'ADMIN'} />;
 }
 
 function readDraft(key: string): EditorDraft | undefined {
@@ -68,36 +117,58 @@ function readDraft(key: string): EditorDraft | undefined {
   }
 }
 
-function Editor({ slug }: { slug?: string }) {
-  const isEditing = !!slug; // 有 slug → 编辑模式，无 slug → 新建模式
-  const draftKey = slug ? `nexuslog_draft:${slug}` : 'nexuslog_draft';
-  const [initialDraft] = useState(() => slug ? undefined : readDraft(draftKey));
+function Editor({
+  draftKey,
+  post,
+  draft,
+  admin,
+}: {
+  draftKey: string;
+  post?: Post;
+  draft?: Manuscript;
+  admin: boolean;
+}) {
+  const isEditing = !!(draft?.postId || post);
+  const [initialDraft] = useState<EditorDraft | undefined>(() => {
+    const local = readDraft(draftKey);
+    const updated = draft?.updatedAt ?? post?.updatedAt;
+    if (local?.savedAt && (!updated || Date.parse(local.savedAt) > Date.parse(updated))) return local;
+    if (draft) return { ...draft.payload, date: draft.post?.createdAt?.slice(0, 10), savedAt: draft.updatedAt };
+    if (post)
+      return {
+        ...post,
+        category: post.category?.name,
+        tags: post.tags?.map((t) => t.name),
+        date: post.createdAt.slice(0, 10),
+      };
+  });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [editPostId, setEditPostId] = useState<string | null>(null); // 编辑时的文章 UUID
   const [catNameToId, setCatNameToId] = useState<Record<string, string>>({}); // 分类名→ID 映射
-  const [tagNameToId, setTagNameToId] = useState<Record<string, string>>({}); // 标签名→ID 映射
   const [title, setTitle] = useState(initialDraft?.title ?? '');
   const [category, setCategory] = useState(initialDraft?.category ?? '');
-  const [date, setDate] = useState(initialDraft?.date ?? new Date().toISOString().slice(0, 10));
+  const [date] = useState(initialDraft?.date ?? new Date().toISOString().slice(0, 10));
   const [tags, setTags] = useState<string[]>(initialDraft?.tags ?? []);
   const [tagInput, setTagInput] = useState('');
   const [excerpt, setExcerpt] = useState(initialDraft?.excerpt ?? '');
   const [content, setContent] = useState(initialDraft?.content ?? '');
-  const [lastSaved, setLastSaved] = useState(initialDraft?.savedAt ? new Date(initialDraft.savedAt).toLocaleString('zh-CN') : '');
+  const [lastSaved, setLastSaved] = useState(
+    initialDraft?.savedAt ? new Date(initialDraft.savedAt).toLocaleString('zh-CN') : '',
+  );
   const [toastMsg, setToastMsg] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   const [mobileShowPreview, setMobileShowPreview] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [uploads, setUploads] = useState(0);
   const [publishing, setPublishing] = useState(false);
-  const [loadError, setLoadError] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mdFileRef = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const editReady = !isEditing || editPostId !== null;
   const draftContent = JSON.stringify({ title, category, date, tags, excerpt, content });
   const lastDraftContent = useRef(draftContent);
-  const categoryOptions = [...new Set([...catOptions.map(({ value }) => value), ...Object.keys(catNameToId), category])];
+  const categoryOptions = [
+    ...new Set([...catOptions.map(({ value }) => value), ...Object.keys(catNameToId), category]),
+  ];
 
   const words = countWords(content);
   const chars = content.length;
@@ -110,65 +181,72 @@ function Editor({ slug }: { slug?: string }) {
     toastTimer.current = setTimeout(() => setToastVisible(false), 2500);
   }, []);
 
-  useEffect(() => () => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
+  useEffect(
+    () => () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    },
+    [],
+  );
+
+  const saveDraft = useCallback(
+    (manual = false) => {
+      if (publishing) return;
+      if (!manual && lastDraftContent.current === draftContent) return;
+      const now = new Date();
+      try {
+        localStorage.setItem(draftKey, JSON.stringify({ ...JSON.parse(draftContent), savedAt: now.toISOString() }));
+        lastDraftContent.current = draftContent;
+        setLastSaved(now.toLocaleTimeString('zh-CN'));
+        if (manual) showToast('✓ 已保存到本机');
+      } catch {
+        showToast('✗ 无法保存本地草稿，请检查浏览器存储空间');
+      }
+    },
+    [draftContent, draftKey, publishing, showToast],
+  );
+
+  // 定时保存和离开页面时均使用最新正文，提交成功后不再写回旧草稿。
+  const finished = useRef(false);
+  const flush = useRef(() => {});
+  useEffect(() => {
+    flush.current = () => {
+      if (!finished.current && lastDraftContent.current !== draftContent) {
+        try {
+          localStorage.setItem(
+            draftKey,
+            JSON.stringify({ ...JSON.parse(draftContent), savedAt: new Date().toISOString() }),
+          );
+          lastDraftContent.current = draftContent;
+        } catch {
+          /* 浏览器禁用存储时保留离开提示 */
+        }
+      }
+    };
+    const timer = setTimeout(saveDraft, 3000);
+    return () => clearTimeout(timer);
+  }, [draftContent, draftKey, saveDraft]);
+  useEffect(() => {
+    function leave(event: BeforeUnloadEvent) {
+      if (!finished.current && lastDraftContent.current !== draftContent) {
+        event.preventDefault();
+        event.returnValue = true;
+      }
+    }
+    window.addEventListener('beforeunload', leave);
+    return () => window.removeEventListener('beforeunload', leave);
+  }, [draftContent]);
+  useEffect(() => {
+    const persist = () => flush.current();
+    window.addEventListener('pagehide', persist);
+    const interval = setInterval(persist, 15000);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('pagehide', persist);
+      persist();
+    };
   }, []);
 
-  const saveDraft = useCallback((manual = false) => {
-    if (!editReady || publishing) return;
-    if (!manual && lastDraftContent.current === draftContent) return;
-    const now = new Date();
-    try {
-      localStorage.setItem(draftKey, JSON.stringify({ ...JSON.parse(draftContent), savedAt: now.toISOString() }));
-      lastDraftContent.current = draftContent;
-      setLastSaved(now.toLocaleTimeString('zh-CN'));
-      if (manual) showToast('✓ 草稿已保存 (Ctrl+S)');
-    } catch {
-      showToast('✗ 无法保存本地草稿，请检查浏览器存储空间');
-    }
-  }, [draftContent, draftKey, editReady, publishing, showToast]);
-
-  // Edit mode: load existing article data from API
-  useEffect(() => {
-    if (!slug) return;
-    let active = true;
-    getPostForEdit(slug)
-      .then((post) => {
-        if (!active) return;
-        const draft = readDraft(draftKey);
-        const restored = draft?.savedAt && Date.parse(draft.savedAt) > Date.parse(post.updatedAt) ? draft : undefined;
-        const fields = {
-          title: restored?.title ?? post.title,
-          category: restored?.category ?? post.category?.name ?? '',
-          date: post.createdAt.slice(0, 10),
-          tags: restored?.tags ?? post.tags?.map((tag) => tag.name) ?? [],
-          excerpt: restored?.excerpt ?? post.excerpt ?? '',
-          content: restored?.content ?? post.content,
-        };
-        lastDraftContent.current = JSON.stringify(fields);
-        setEditPostId(post.id);
-        setTitle(fields.title);
-        setContent(fields.content);
-        setExcerpt(fields.excerpt);
-        setCategory(fields.category);
-        setDate(fields.date);
-        setTags(fields.tags);
-        if (restored) {
-          setLastSaved(new Date(restored.savedAt!).toLocaleString('zh-CN'));
-        }
-      })
-      .catch(() => {
-        if (active) setLoadError('文章加载失败，请确认你有编辑权限后重试');
-      });
-    return () => { active = false; };
-  }, [draftKey, slug]);
-
-  useEffect(() => {
-    const timer = setTimeout(saveDraft, 30_000);
-    return () => clearTimeout(timer);
-  }, [saveDraft]);
-
-  // 加载分类和标签列表，建 name → id 映射
+  // 加载分类列表，建 name → id 映射
   useEffect(() => {
     getCategories()
       .then((cats: Category[]) => {
@@ -180,19 +258,6 @@ function Editor({ slug }: { slug?: string }) {
       })
       .catch(() => {
         setCatNameToId({});
-      });
-    // 加载已有标签
-    api
-      .get<{ data: Tag[] }>('/tags')
-      .then((r) => {
-        const map: Record<string, string> = {};
-        (r.data.data || []).forEach((t) => {
-          map[t.name] = t.id;
-        });
-        setTagNameToId(map);
-      })
-      .catch(() => {
-        setTagNameToId({});
       });
   }, []);
 
@@ -215,37 +280,13 @@ function Editor({ slug }: { slug?: string }) {
     return () => window.removeEventListener('keydown', handler);
   }, [saveDraft]);
 
-  // 获取分类 ID：已有分类直接返回，不存在则自动创建
-  const resolveCategoryId = async (): Promise<string | undefined> => {
-    if (!category) return undefined;
-    if (catNameToId[category]) return catNameToId[category];
-    const { data } = await api.post<{ data: Category }>('/categories', { name: category });
-    setCatNameToId((previous) => ({ ...previous, [category]: data.data.id }));
-    return data.data.id;
-  };
-
-  // 将用户输入的标签名转为 tagIds（已有标签用ID，新标签先创建再返回ID）
-  const resolveTagIds = async (): Promise<string[]> => {
-    const ids: string[] = [];
-    for (const name of tags) {
-      if (tagNameToId[name]) {
-        ids.push(tagNameToId[name]);
-        continue;
-      }
-      const { data } = await api.post<{ data: Tag }>('/tags', { name });
-      setTagNameToId((previous) => ({ ...previous, [name]: data.data.id }));
-      ids.push(data.data.id);
-    }
-    return ids;
-  };
-
-  const handlePublish = async () => {
-    if (!editReady || publishing) return;
-    if (!title.trim()) {
+  const handlePublish = async (submit: boolean) => {
+    if (publishing || uploads > 0) return;
+    if (submit && !title.trim()) {
       showToast('✗ 请先输入文章标题');
       return;
     }
-    if (!content.trim()) {
+    if (submit && !content.trim()) {
       showToast('✗ 请先输入文章内容');
       return;
     }
@@ -257,8 +298,8 @@ function Editor({ slug }: { slug?: string }) {
         .replace(/\*\*|__/g, '')
         .replace(/\*|_/g, '')
         .replace(/`{1,3}/g, '')
-        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
         .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
         .replace(/^[-*+]\s/gm, '')
         .replace(/^\d+\.\s/gm, '')
         .replace(/^>\s?/gm, '')
@@ -267,26 +308,39 @@ function Editor({ slug }: { slug?: string }) {
         .trim()
         .slice(0, 150);
       const finalExcerpt = excerpt.trim() || plainExcerpt || content.slice(0, 150);
-      const catId = await resolveCategoryId(); // 自动创建不存在的分类
-      const tagIds = await resolveTagIds();
-
-      const fields = { title: title.trim(), content, excerpt: finalExcerpt, tagIds };
-      const post = editPostId
-        ? (await api.put<{ data: Post }>(`/posts/${editPostId}`, { ...fields, categoryId: catId ?? null })).data.data
-        : await createPost({ ...fields, categoryId: catId });
-      lastDraftContent.current = draftContent;
+      const result = (
+        await api.post<{ data: Manuscript }>('/manuscripts', {
+          id: draft?.id,
+          revision: draft?.revision,
+          postId: draft?.postId ?? post?.id ?? null,
+          payload: { title, content, category, tags, excerpt: submit ? finalExcerpt : excerpt },
+          submit,
+        })
+      ).data.data;
+      finished.current = true;
       try {
         localStorage.removeItem(draftKey);
       } catch {
-        // 文章已保存。浏览器阻止清理本地草稿时仍然跳转。
+        /* 云端已保存 */
       }
-      if (post.published) queryClient.setQueryData(['post', post.slug], post);
-      for (const key of ['posts', 'recentPosts', 'related', 'neighbors', 'stats', 'my-posts', 'categories', 'tags']) {
+      for (const key of [
+        'post',
+        'posts',
+        'related',
+        'neighbors',
+        'stats',
+        'my-posts',
+        'categories',
+        'tags',
+        'manuscripts',
+      ]) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }
-      navigate(post.published ? `/post/${post.slug}` : '/user/center');
+      navigate(result.state === 'PUBLISHED' ? '/post/' + result.post?.slug : '/user/center?tab=drafts', {
+        replace: true,
+      });
     } catch (err) {
-      showToast('✗ ' + getApiErrorMessage(err, '发布失败'));
+      showToast('✗ ' + getApiErrorMessage(err, '保存失败，已保留编辑内容'));
     } finally {
       setPublishing(false);
     }
@@ -307,6 +361,7 @@ function Editor({ slug }: { slug?: string }) {
   // 处理图片上传：粘贴 / 拖拽 / 文件选择 → 上传到后端 → 插入 ![](url)
   const handleImageUpload = async (file: File) => {
     if (!file.type.startsWith('image/')) return;
+    setUploads((n) => n + 1);
     showToast('⏳ 图片上传中...');
     try {
       const result = await uploadImage(file);
@@ -317,7 +372,7 @@ function Editor({ slug }: { slug?: string }) {
         const start = ta.selectionStart;
         const end = ta.selectionEnd;
         const mdImage = `![${result.filename}](${imageUrl})`;
-        const newContent = content.substring(0, start) + mdImage + content.substring(end);
+        const newContent = ta.value.substring(0, start) + mdImage + ta.value.substring(end);
         setContent(newContent);
         // 将光标移到插入内容之后
         setTimeout(() => {
@@ -328,6 +383,8 @@ function Editor({ slug }: { slug?: string }) {
       showToast('✓ 图片上传成功');
     } catch {
       showToast('✗ 图片上传失败');
+    } finally {
+      setUploads((n) => n - 1);
     }
   };
 
@@ -368,9 +425,20 @@ function Editor({ slug }: { slug?: string }) {
     e.target.value = ''; // 允许重复导入同一文件
   };
 
-
   return (
-    <div style={{ minHeight: '100vh', position: 'relative', zIndex: 1 }}>
+    <div
+      onClickCapture={(event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest('a') &&
+          !finished.current &&
+          lastDraftContent.current !== draftContent
+        ) {
+          if (!window.confirm('最近的修改还没有保存。离开时会尝试保存到本机，确定离开吗？')) event.preventDefault();
+        }
+      }}
+      style={{ minHeight: '100vh', position: 'relative', zIndex: 1 }}
+    >
       <ParticleBackground />
 
       {/* 顶部导航栏 */}
@@ -411,14 +479,14 @@ function Editor({ slug }: { slug?: string }) {
       {/* 编辑内容区域 */}
       <main style={{ paddingTop: '64px' }}>
         <div style={{ maxWidth: '1440px', margin: '0 auto', padding: '0 24px' }}>
-          <div className="card mt-6 mb-5 flex items-center justify-between px-6 py-3">
+          <div className="card mt-6 mb-5 flex flex-wrap items-center justify-between gap-3 px-4 py-3">
             <span
               className="flex items-center gap-2 text-base font-bold tracking-[1px] text-[#9090a8]"
               style={{ fontFamily: 'var(--font-mono)' }}
             >
               &#9998; <span className="text-[#00e5ff]">KevinBlog</span> / {isEditing ? '编辑文章' : '编辑器'}
             </span>
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               {/* 隐藏的文件选择器 —— 导入 .md  */}
               <input
                 ref={mdFileRef}
@@ -428,6 +496,7 @@ function Editor({ slug }: { slug?: string }) {
                 className="hidden"
               />
               <button
+                disabled={publishing}
                 onClick={() => mdFileRef.current?.click()}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-[20px] border border-[rgba(255,255,255,0.06)] bg-transparent px-[18px] py-2 text-[0.85rem] font-semibold text-[#9090a8] transition-all hover:border-[#00e5ff] hover:bg-[rgba(0,229,255,0.06)] hover:text-[#00e5ff] hover:shadow-[0_0_12px_rgba(0,229,255,0.08)]"
                 style={{ fontFamily: 'inherit' }}
@@ -435,15 +504,12 @@ function Editor({ slug }: { slug?: string }) {
                 &#128194; 导入 MD
               </button>
               <button
-                onClick={() => saveDraft(true)}
-                disabled={!editReady || publishing}
+                onClick={() => void handlePublish(false)}
+                disabled={publishing || uploads > 0}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-[20px] border border-[rgba(255,109,58,0.3)] bg-transparent px-[18px] py-2 text-[0.85rem] font-semibold text-[#ff6d3a] transition-all hover:border-[#ff6d3a] hover:bg-[rgba(255,109,58,0.08)] hover:shadow-[0_0_12px_rgba(255,109,58,0.1)]"
                 style={{ fontFamily: 'inherit' }}
               >
-                &#128190; 保存草稿{' '}
-                <span className="ml-1 text-[0.72rem] text-[#606078]" style={{ fontFamily: 'var(--font-mono)' }}>
-                  Ctrl+S
-                </span>
+                &#128190; 保存到云端
               </button>
               <button
                 onClick={() => setMobileShowPreview(!mobileShowPreview)}
@@ -453,20 +519,26 @@ function Editor({ slug }: { slug?: string }) {
                 &#128065; {mobileShowPreview ? '编辑' : '预览'}
               </button>
               <button
-                onClick={handlePublish}
-                disabled={!editReady || publishing}
+                onClick={() => void handlePublish(true)}
+                disabled={publishing || uploads > 0}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-[20px] border-none px-[18px] py-2 text-[0.85rem] font-bold text-white transition-all hover:-translate-y-px hover:shadow-[0_0_20px_rgba(0,229,255,0.3),0_0_40px_rgba(180,77,255,0.15)] disabled:opacity-60"
                 style={{ fontFamily: 'inherit', background: 'linear-gradient(135deg, #00e5ff, #b44dff)' }}
               >
-                &#9889; {publishing ? (isEditing ? '更新中...' : '发布中...') : isEditing ? '更新文章' : '发布文章'}
+                &#9889; {publishing ? '处理中…' : admin ? (isEditing ? '更新文章' : '发布文章') : '提交审核'}
               </button>
             </div>
           </div>
 
           {/* Editor Body: Split Panes */}
-          {!editReady && <p role={loadError ? 'alert' : 'status'} className="pb-4 text-sm">{loadError || '正在加载文章…'}</p>}
+          <p className="mb-4 text-sm text-[#aaaac0]">
+            停笔 3 秒自动保存在本机，Ctrl+S 可立即保存。保存到云端后可在
+            <Link className="text-accent-cyan" to="/user/center?tab=drafts">
+              稿件箱
+            </Link>
+            跨设备继续编辑。{!admin && '提交后须经管理员审核才会公开。'}
+          </p>
           <fieldset
-            disabled={!editReady || publishing}
+            disabled={publishing}
             className="mb-5 grid min-w-0 flex-1 grid-cols-1 gap-5 lg:grid-cols-2"
             style={{ minHeight: 'calc(100vh - 320px)' }}
           >
@@ -618,20 +690,22 @@ function Editor({ slug }: { slug?: string }) {
 
                   {/* Markdown 工具栏 */}
                   <div className="-mb-1 flex flex-wrap gap-1">
-                    {([
-                      ['B', '**粗体**'],
-                      ['I', '*斜体*'],
-                      ['S', '~~删除线~~'],
-                      ['H', '## 标题'],
-                      ['-', '- 列表'],
-                      ['1.', '1. 有序列表'],
-                      ['[]', '[链接](url)'],
-                      ['img', '![图片](url)'],
-                      ['`', '`代码`'],
-                      ['```', '```\n代码块\n```'],
-                      ['>', '> 引用'],
-                      ['---', '\n---\n'],
-                    ] as [string, string][]).map(([label, syntax]) => (
+                    {(
+                      [
+                        ['B', '**粗体**'],
+                        ['I', '*斜体*'],
+                        ['S', '~~删除线~~'],
+                        ['H', '## 标题'],
+                        ['-', '- 列表'],
+                        ['1.', '1. 有序列表'],
+                        ['[]', '[链接](url)'],
+                        ['img', '![图片](url)'],
+                        ['`', '`代码`'],
+                        ['```', '```\n代码块\n```'],
+                        ['>', '> 引用'],
+                        ['---', '\n---\n'],
+                      ] as [string, string][]
+                    ).map(([label, syntax]) => (
                       <button
                         key={label}
                         type="button"
@@ -660,7 +734,7 @@ function Editor({ slug }: { slug?: string }) {
                             ta.selectionStart = ta.selectionEnd = pos;
                           }, 0);
                         }}
-                        className="rounded px-2.5 py-1 text-[0.78rem] font-semibold text-[#606078] border border-[rgba(255,255,255,0.06)] bg-transparent cursor-pointer transition-all hover:border-[#00e5ff] hover:text-[#00e5ff] hover:bg-[rgba(0,229,255,0.04)]"
+                        className="cursor-pointer rounded border border-[rgba(255,255,255,0.06)] bg-transparent px-2.5 py-1 text-[0.78rem] font-semibold text-[#606078] transition-all hover:border-[#00e5ff] hover:bg-[rgba(0,229,255,0.04)] hover:text-[#00e5ff]"
                         style={{ fontFamily: 'var(--font-mono)' }}
                         title={syntax}
                       >

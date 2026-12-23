@@ -15,10 +15,10 @@ interface SendCodeParams {
 }
 
 const SUBJECTS: Record<MailPurpose, string> = {
-  REGISTER: '完成你的 KevinSpace 注册',
-  PASSWORD_RESET: '重置你的 KevinSpace 密码',
-  EMAIL_VERIFY: '验证你的 KevinSpace 邮箱',
-  LOGIN_2FA: '你的 KevinSpace 登录验证码',
+  REGISTER: '完成你的 KevinBlog 注册',
+  PASSWORD_RESET: '重置你的 KevinBlog 密码',
+  EMAIL_VERIFY: '验证你的 KevinBlog 邮箱',
+  LOGIN_2FA: '你的 KevinBlog 登录验证码',
 };
 
 const HEADLINES: Record<MailPurpose, string> = {
@@ -29,10 +29,10 @@ const HEADLINES: Record<MailPurpose, string> = {
 };
 
 const DESCRIPTIONS: Record<MailPurpose, string> = {
-  REGISTER: '你正在注册 KevinSpace，请输入下面的验证码验证邮箱归属，验证通过后账户才会创建。',
+  REGISTER: '你正在注册 KevinBlog，请输入下面的验证码验证邮箱归属，验证通过后账户才会创建。',
   PASSWORD_RESET: '我们收到了重置你账户密码的请求，请输入下面的验证码完成重置。',
-  EMAIL_VERIFY: '感谢注册 KevinSpace，请输入下面的验证码完成邮箱验证。',
-  LOGIN_2FA: '你正在登录 KevinSpace，请输入下面的验证码完成身份校验。',
+  EMAIL_VERIFY: '感谢注册 KevinBlog，请输入下面的验证码完成邮箱验证。',
+  LOGIN_2FA: '你正在登录 KevinBlog，请输入下面的验证码完成身份校验。',
 };
 
 const FOOTNOTES: Record<MailPurpose, string> = {
@@ -63,7 +63,7 @@ function renderCodeEmail(code: string, purpose: MailPurpose, ttlMinutes: number)
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background-color:#111118;border:1px solid rgba(255,255,255,0.08);border-radius:14px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;">
             <tr>
               <td style="padding:28px 32px 0;text-align:center;">
-                <a href="${siteUrl}" style="display:inline-block;font-size:20px;font-weight:800;letter-spacing:1px;color:#00e5ff;text-decoration:none;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">KevinSpace</a>
+                <a href="${siteUrl}" style="display:inline-block;font-size:20px;font-weight:800;letter-spacing:1px;color:#00e5ff;text-decoration:none;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">KevinBlog</a>
               </td>
             </tr>
             <tr>

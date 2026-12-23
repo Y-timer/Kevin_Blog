@@ -3,6 +3,33 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { getTextFromNode, slugifyHeading } from '../../utils/toc';
 
+function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
+  const [status, setStatus] = useState<'loading' | 'done' | 'error'>('loading');
+  return (
+    <span className="my-7 block">
+      {status === 'error' ? (
+        <span className="block rounded-xl bg-white/5 p-5 text-center text-sm">图片加载失败 · {alt || '配图'}</span>
+      ) : (
+        <img
+          src={src}
+          alt={alt || ''}
+          decoding="async"
+          loading="lazy"
+          onLoad={() => setStatus('done')}
+          onError={() => setStatus('error')}
+          className={
+            'w-full rounded-xl border border-white/10 ' +
+            (status === 'loading' ? 'min-h-40 animate-pulse bg-white/5' : '')
+          }
+        />
+      )}
+      {alt && status !== 'error' && (
+        <span className="text-text-secondary mt-2 block text-center text-sm italic">{alt}</span>
+      )}
+    </span>
+  );
+}
+
 function CodeBlock({ language, children }: { language?: string; children: string }) {
   const [copied, setCopied] = useState(false);
   const code = String(children).replace(/\n$/, '');
@@ -134,17 +161,7 @@ export default function MarkdownRenderer({ content }: { content: string }) {
               {children}
             </a>
           ),
-          img: ({ src, alt }) => (
-            <div className="my-7">
-              <img
-                src={src}
-                alt={alt || ''}
-                className="w-full rounded-xl border border-[rgba(255,255,255,0.06)]"
-                loading="lazy"
-              />
-              {alt && <p className="mt-2 text-center text-[0.82rem] text-[#606078] italic">{alt}</p>}
-            </div>
-          ),
+          img: ({ src, alt }) => <MarkdownImage key={src} src={src} alt={alt} />,
           table: ({ children }) => (
             <div className="my-6 overflow-x-auto">
               <table className="w-full border-collapse text-[0.9rem]">{children}</table>

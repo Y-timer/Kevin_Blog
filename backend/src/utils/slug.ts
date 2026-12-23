@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import slugifyLib from 'slugify';
 
 export function slugify(text: string): string {
@@ -6,8 +7,8 @@ export function slugify(text: string): string {
       lower: true,
       strict: true,
       locale: 'zh',
-    }) +
+    }).slice(0, 170) +
     '-' +
-    Date.now().toString(36)
+    randomUUID().slice(0, 12)
   );
 }

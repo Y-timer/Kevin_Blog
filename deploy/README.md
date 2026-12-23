@@ -1,5 +1,21 @@
 # Kevin Blog Ubuntu 部署说明
 
+## 本次投稿与 SEO 更新
+
+本版本包含一次新增表的变更。部署脚本不会自动修改数据库或 Nginx。下面的操作尚未在生产环境执行。
+
+1. 发布前审阅[服务条款草案](../frontend/src/pages/terms.md)与[隐私政策草案](../frontend/src/pages/privacy.md)，确认联系方式、生效日期、保存期限和账号注销方式。正式启用时同步更新注册页的确认文案与协议页的草案标识。
+2. 确认站长账号在数据库中的角色为 `ADMIN`。普通用户可以创建多份云端草稿、投稿和撤回，只有管理员可直发、通过或退回稿件。旧版普通用户客户端需要刷新页面后改用投稿入口。升级前备份浏览器内尚未提交的旧稿，旧版共用的本地草稿没有账号信息，升级后不会自动归入任何账号。
+3. 备份数据库。在独立的 MySQL 8 测试库中核对 `users.id` 与 `posts.id` 的类型和排序规则，确认与新表的外键列一致。对已有站点执行一次 [manuscripts.sql](manuscripts.sql) 并检查建表结果。该脚本仅新增 `manuscripts` 表，新库若已根据更新后的 Prisma 模型建表则跳过。不要在生产库执行重置或开发迁移命令。
+4. 按下文更新前后端。核对后端 `SITE_URL=https://kevinblog.site`、邮件发件人显示名以及后端进程对 `frontend/dist/index.html` 的读取权限。已有 `/api` 代理提供 `/api/rss.xml`。将 [blog-seo.nginx.conf](blog-seo.nginx.conf) 中的两个 location 合并到站点 HTTPS server 块，按实际后端端口调整，检查同名规则和页面缓存。通过 `nginx -t` 后重载。保留原有静态文件、上传目录和 SPA 回退规则。
+5. 验证 `/robots.txt`、`/sitemap.xml`、`/api/rss.xml` 返回对应格式。直接打开一篇已发布文章，查看初始 HTML 的标题、摘要、canonical、Open Graph 和 JSON-LD。正文由前端加载。缺失文章应返回 404。使用普通账号和管理员在“用户中心 → 稿件箱”检查投稿与修订审核。
+6. 回退应用时同步恢复原 Nginx 配置，保留稿件表和已有稿件。旧版没有审核限制，回退时应留意普通账号的发文权限。
+
+### 本地验证
+
+先分别构建前后端并生成后端 Prisma Client。然后在 `backend` 目录执行 `node --test tests/publication.test.cjs`。测试在构建目录生成单独的 SQLite 客户端和临时数据库，使用本机回环地址测试 Express 路由。它不验证 MySQL 排序规则、锁竞争和 Nginx 转发。
+
+
 ## 部署方式
 
 生产目录为 `/www/wwwroot/Kevin_Blog`。Nginx 从 `frontend/dist` 提供页面，并将 `/api` 和 `/uploads` 转发给 3001 端口。后端由 `kevin-blog.service` 运行，从 `backend/.env` 读取生产配置，并把新上传的文件写入 `backend/uploads`。前端构建会应用服务器现有的 Vite 环境文件，未设置 `VITE_API_URL` 时使用同源的 `/api`。

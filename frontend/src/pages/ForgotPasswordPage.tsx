@@ -115,7 +115,7 @@ export default function ForgotPasswordPage() {
               className="gradient-text text-2xl font-extrabold tracking-wider"
               style={{ fontFamily: 'var(--font-mono)' }}
             >
-              KevinSpace
+              KevinBlog
             </Link>
           </div>
 

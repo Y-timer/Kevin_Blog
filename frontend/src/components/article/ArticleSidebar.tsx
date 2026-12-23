@@ -11,9 +11,7 @@ interface ArticleSidebarProps {
     initials: string;
     name: string;
     bio: string;
-    articles: number;
-    subscribers: string;
-    columns: number;
+    articles?: number;
   };
   tocItems: TocItem[];
   relatedPosts: { title: string; href: string }[];
@@ -32,35 +30,9 @@ export default function ArticleSidebar({ author, tocItems, relatedPosts }: Artic
         </div>
         <div className="mb-2 text-[1.05rem] font-bold">{author.name}</div>
         <p className="text-text-secondary text-[0.84rem] leading-[1.6]">{author.bio}</p>
-        <div className="border-border-subtle mt-4 flex justify-center gap-6 border-t pt-3.5">
-          <div className="text-center">
-            <div
-              className="text-accent-cyan text-[1.1rem] font-[var(--font-mono)] font-bold"
-              style={{ fontFamily: 'var(--font-mono)' }}
-            >
-              {author.articles}
-            </div>
-            <div className="text-[0.7rem] tracking-[1px] text-[#606078]">文章</div>
-          </div>
-          <div className="text-center">
-            <div
-              className="text-accent-cyan text-[1.1rem] font-[var(--font-mono)] font-bold"
-              style={{ fontFamily: 'var(--font-mono)' }}
-            >
-              {author.subscribers}
-            </div>
-            <div className="text-[0.7rem] tracking-[1px] text-[#606078]">订阅者</div>
-          </div>
-          <div className="text-center">
-            <div
-              className="text-accent-cyan text-[1.1rem] font-[var(--font-mono)] font-bold"
-              style={{ fontFamily: 'var(--font-mono)' }}
-            >
-              {author.columns}
-            </div>
-            <div className="text-accent-cyan text-[0.7rem] tracking-[1px]">专栏</div>
-          </div>
-        </div>
+        {author.articles !== undefined && (
+          <p className="text-accent-cyan mt-4 border-t border-white/10 pt-3 text-sm">已发布 {author.articles} 篇文章</p>
+        )}
       </div>
 
       {/* TOC + Related Posts —— 作为整体 sticky，目录在上，推荐在下 */}
