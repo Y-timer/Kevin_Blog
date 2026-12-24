@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useBlogTags } from '../hooks/useBlogQueries';
 import { useAuthStore } from '../store/authStore';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import ParticleBackground from '../components/layout/ParticleBackground';
@@ -150,6 +151,17 @@ function Editor({
   const [date] = useState(initialDraft?.date ?? new Date().toISOString().slice(0, 10));
   const [tags, setTags] = useState<string[]>(initialDraft?.tags ?? []);
   const [tagInput, setTagInput] = useState('');
+  const { data: knownTags } = useBlogTags();
+  const typedTag = tagInput.trim().toLowerCase();
+  const suggestions = typedTag
+    ? knownTags
+        ?.filter(
+          (t) =>
+            t.name.toLowerCase().includes(typedTag) &&
+            !tags.some((name) => name.toLowerCase() === t.name.toLowerCase()),
+        )
+        .slice(0, 5)
+    : [];
   const [excerpt, setExcerpt] = useState(initialDraft?.excerpt ?? '');
   const [content, setContent] = useState(initialDraft?.content ?? '');
   const [lastSaved, setLastSaved] = useState(
@@ -346,14 +358,15 @@ function Editor({
     }
   };
 
-  const addTag = () => {
-    const val = tagInput.trim();
-    if (val && !tags.includes(val) && tags.length < 10) {
-      setTags([...tags, val]);
-      setTagInput('');
-    } else if (tags.length >= 10) {
-      showToast('最多添加 10 个标签');
-    }
+  const addTag = (value = tagInput) => {
+    const clean = value.trim();
+    if (!clean) return;
+    const normalized = clean.toLowerCase();
+    if (tags.some((t) => t.toLowerCase() === normalized)) return showToast('这个标签已经添加过了');
+    if (tags.length >= 10) return showToast('最多添加 10 个标签');
+    const existing = knownTags?.find((t) => t.name.toLowerCase() === normalized);
+    setTags([...tags, existing?.name ?? clean]);
+    setTagInput('');
   };
 
   const removeTag = (idx: number) => setTags(tags.filter((_, i) => i !== idx));
@@ -643,9 +656,12 @@ function Editor({
                       </span>
                     ))}
                     <input
+                      aria-label="添加文章标签"
+                      maxLength={50}
                       value={tagInput}
                       onChange={(e) => setTagInput(e.target.value)}
                       onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing) return;
                         if (e.key === 'Enter') {
                           e.preventDefault();
                           addTag();
@@ -658,6 +674,23 @@ function Editor({
                       style={{ fontFamily: 'inherit' }}
                     />
                   </div>
+                  {suggestions && suggestions.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {suggestions.map((tag) => (
+                        <button
+                          type="button"
+                          key={tag.id}
+                          onClick={() => addTag(tag.name)}
+                          className="text-accent-cyan rounded-lg border border-white/10 px-2 py-1 text-xs"
+                        >
+                          + {tag.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <p className="text-text-secondary text-xs leading-relaxed">
+                    按回车添加，最多 10 个。已有标签会复用，新标签在文章公开后显示。首页按公开文章数展示热门标签。
+                  </p>
                 </div>
 
                 {/* Excerpt / 文章摘要 */}

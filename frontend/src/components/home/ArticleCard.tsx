@@ -35,7 +35,7 @@ export default function ArticleCard({ post, index }: ArticleCardProps) {
   return (
     <article
       onClick={handleCardClick}
-      className="card group relative cursor-pointer [overflow-wrap:anywhere] overflow-hidden px-[30px] py-[28px] transition-all duration-300 hover:-translate-y-[2px] hover:border-[rgba(0,229,255,0.25)] hover:bg-[#1a1a28]"
+      className="card group relative flex cursor-pointer flex-col overflow-hidden px-[30px] py-[28px] [overflow-wrap:anywhere] transition-all duration-300 hover:-translate-y-[2px] hover:border-[rgba(0,229,255,0.25)] hover:bg-[#1a1a28] lg:grow"
       style={{
         animationDelay: `${index * 0.1}s`,
         boxShadow: 'none',
@@ -66,10 +66,12 @@ export default function ArticleCard({ post, index }: ArticleCardProps) {
         </Link>
       </h3>
 
-      <p className="relative z-10 mb-4 text-[0.94rem] leading-[1.75] text-[#9090a8]">{post.excerpt || '暂无摘要'}</p>
+      <p className="relative z-10 mb-4 line-clamp-3 text-[0.94rem] leading-[1.75] text-[#9090a8]">
+        {post.excerpt || '暂无摘要'}
+      </p>
 
       {/* Meta */}
-      <div className="relative z-10 flex flex-wrap items-center gap-4 text-[0.82rem] text-[#9696ad]">
+      <div className="relative z-10 mt-auto flex flex-wrap items-center gap-4 text-[0.82rem] text-[#9696ad]">
         <span className="font-[var(--font-mono)]" style={{ fontFamily: 'var(--font-mono)' }}>
           {new Date(post.createdAt).toLocaleDateString('zh-CN')}
         </span>

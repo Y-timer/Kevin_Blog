@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { getPosts, getCategories } from '../../services/post';
-import api, { apiBaseUrl } from '../../services/api';
+import PopularTags from './PopularTags';
+import { useHomePosts } from '../../hooks/useBlogQueries';
+import { getCategories } from '../../services/post';
+import { apiBaseUrl } from '../../services/api';
 import { useState } from 'react';
-import type { Category, Tag } from '../../types';
 
 interface SidebarProps {
   onCategoryClick?: (categoryId: string, categoryName: string) => void;
@@ -13,16 +14,10 @@ interface SidebarProps {
   onSearch?: (query: string) => void;
 }
 
-const categoryColors = ['#00e5ff', '#00ff88', '#ff2d95', '#ff6d3a', '#b44dff', '#ffcc00', '#00ffcc', '#ff8800'];
-
 export default function Sidebar({ search, tagId, onCategoryClick, activeCategoryId, onSearch }: SidebarProps) {
   const [searchInput, setSearchInput] = useState(search);
 
-  const { data: recentData } = useQuery({
-    queryKey: ['posts', { search: '', categoryId: '', tagId: '', page: 1 }],
-    queryFn: () => getPosts({ page: 1, pageSize: 20 }),
-    staleTime: 60 * 1000,
-  });
+  const { data: recentData } = useHomePosts();
   const recentPosts = recentData?.data?.slice(0, 5) || [];
 
   // 从 API 加载分类数据（含 ID）
@@ -31,24 +26,14 @@ export default function Sidebar({ search, tagId, onCategoryClick, activeCategory
     queryFn: () => getCategories(),
     staleTime: 5 * 60 * 1000,
   });
-  const categories = (catData || []).map((c, index) => ({
-    ...c,
-    color: categoryColors[index % categoryColors.length],
-  }));
-
-  // 从 API 加载标签列表
-  const { data: tagData } = useQuery({
-    queryKey: ['tags'],
-    queryFn: () => api.get<{ data: Tag[] }>('/tags').then((r) => r.data.data || []),
-    staleTime: 5 * 60 * 1000,
-  });
+  const categories = catData ?? [];
 
   const handleSearch = () => {
     onSearch?.(searchInput.trim());
   };
 
   return (
-    <aside className="flex min-w-0 flex-col gap-7">
+    <aside className="flex min-w-0 flex-col gap-7 lg:col-start-2 lg:row-start-1 lg:justify-between">
       {/* 搜索框 */}
       {onSearch && (
         <div className="card p-6">
@@ -103,7 +88,7 @@ export default function Sidebar({ search, tagId, onCategoryClick, activeCategory
           >
             全部
           </button>
-          {categories.map((cat: Category & { color: string }) => (
+          {categories.map((cat) => (
             <button
               key={cat.id}
               onClick={() => onCategoryClick?.(cat.id, cat.name)}
@@ -127,7 +112,7 @@ export default function Sidebar({ search, tagId, onCategoryClick, activeCategory
                 to={`/post/${post.slug}`}
                 className="flex flex-col gap-1 rounded-lg px-3 py-2.5 text-[0.9rem] text-[#9090a8] transition-all hover:bg-[rgba(0,229,255,0.04)] hover:text-[#e0e0e8]"
               >
-                {post.title}
+                <span className="line-clamp-2 [overflow-wrap:anywhere]">{post.title}</span>
                 <span
                   className="text-[0.74rem] font-[var(--font-mono)] text-[#606078]"
                   style={{ fontFamily: 'var(--font-mono)' }}
@@ -140,24 +125,7 @@ export default function Sidebar({ search, tagId, onCategoryClick, activeCategory
         </ul>
       </div>
 
-      {/* Tag cloud */}
-      <div className="card p-6">
-        <h4 className="mb-[18px] flex items-center gap-2 border-b border-[rgba(255,255,255,0.06)] pb-3 text-base font-bold before:h-[18px] before:w-1 before:rounded-sm before:bg-[#00e5ff] before:content-['']">
-          标签云
-        </h4>
-        <div className="flex flex-wrap gap-2">
-          {(tagData || []).map((tag) => (
-            <Link
-              key={tag.id}
-              aria-current={tagId === tag.id ? 'true' : undefined}
-              to={tagId === tag.id ? '/#articles' : `/?tag=${tag.id}#articles`}
-              className="aria-current:text-accent-cyan aria-current:border-accent-cyan rounded-2xl border border-[rgba(255,255,255,0.06)] px-3.5 py-1.5 text-xs text-[#9090a8] transition-all hover:border-[#00e5ff] hover:bg-[rgba(0,229,255,0.06)] hover:text-[#00e5ff] hover:shadow-[0_0_12px_rgba(0,229,255,0.08)]"
-            >
-              {tag.name}
-            </Link>
-          ))}
-        </div>
-      </div>
+      <PopularTags tagId={tagId} />
 
       <a className="card p-5 text-center text-sm" href={apiBaseUrl + '/rss.xml'}>
         通过 RSS 订阅最新文章 ↗

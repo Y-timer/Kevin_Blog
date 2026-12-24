@@ -37,7 +37,7 @@ export default function HomePage() {
     <>
       <Hero />
       <div className="mx-auto max-w-[1280px] px-4 sm:px-6">
-        <div className="grid grid-cols-1 gap-9 py-5 pb-15 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid grid-cols-1 gap-x-9 gap-y-6 py-5 pb-15 lg:grid-cols-[minmax(0,1fr)_320px]">
           <ArticleList {...{ search, categoryId, tagId, page, turn }} />
           <Sidebar
             key={search}
